@@ -1885,7 +1885,9 @@ async function save(action) {
   const m = S.sel, by = $('#by').value.trim(), note = $('#note').value.trim(), d = drawing(m.planId);
   if (!by) { $('#by').scrollIntoView({ block: 'center' }); $('#by').focus(); toast('先填查驗人員姓名'); return; }
   const r = { id: uid(), ts: new Date().toISOString(), bldg: m.bldg, floor: m.floor, cat: m.cat, label: m.label, planId: m.planId, x: m.rx, y: m.ry, tol: m.rtol, near: m.near, action, by, note, rev: revText(d), fileId: d.fileId, plan: d.name };
-  try { await tx(['records', 'outbox'], 'readwrite', (a, b) => { a.put(r); b.put(evt('rec', named(r), r.id)); }); } catch (e) { saveFail(e); return; }
+  const ph = action === 'fail' && !m.status ? photosOf(m).filter(p => p.kind === '一般') : [];   // 先拍照才按未通過：那些照片就是缺失
+  try { await tx(['records', 'photos', 'outbox'], 'readwrite', (a, c, b) => { a.put(r); b.put(evt('rec', named(r), r.id)); ph.forEach(p => { c.put({ ...p, kind: '缺失' }); b.put(evt('pe', { id: p.id, kind: '缺失', note: p.note })); }); }); } catch (e) { saveFail(e); return; }
+  ph.forEach(p => { p.kind = '缺失'; });
   soon();
   S.records.push(r); if (by !== S.by) { S.by = by; kv('by', by); }
   rebuildMembers();
@@ -1937,7 +1939,7 @@ $('#pickPhoto').onchange = async e => {
   for (const f of files) {
     try {
       const { buf, w, h } = await shrink(f, 1600, .8);
-      const p = { id: uid(), ts: new Date().toISOString(), bldg: m.bldg, floor: m.floor, cat: m.cat, label: m.label, planId: m.planId, x: m.rx, y: m.ry, tol: m.rtol, near: m.near, kind: m.status === 'pass' ? (m.group.hadFail ? '改善後' : '一般') : '缺失', note: '', w, h };
+      const p = { id: uid(), ts: new Date().toISOString(), bldg: m.bldg, floor: m.floor, cat: m.cat, label: m.label, planId: m.planId, x: m.rx, y: m.ry, tol: m.rtol, near: m.near, kind: m.status === 'fail' ? '缺失' : m.status === 'pass' && m.group.hadFail ? '改善後' : '一般', note: '', w, h };
       await tx(['photos', 'photoData', 'outbox'], 'readwrite', (a, b, c) => { a.put(p); b.put({ id: p.id, buf }); c.put(evt('photo', named(p), p.id)); }); soon();
       S.photos.push(p); n++;
     } catch (x) { await busy(); await saveFail(x); }
@@ -2416,7 +2418,7 @@ async function tabData(body) {
       el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片、登入全部清掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'clean', 'over', 'preset', 'packV', 'cloudAt', 'sess', 'by', 'login'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
 }
 async function wipe(stores) { await tx(stores, 'readwrite', (...st) => { st.forEach(s => s.clear()); }); if (stores.includes('records')) { S.records = []; S.photos = []; S.points = []; if (V.dc && S.cur) rebuildMembers(); } }
-function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 13:29')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
+function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 15:14')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
 const theme = () => { document.documentElement.classList.toggle('light', S.light); V.snapCam = null; redraw(true); };
 
 /* ───────── 清單、圖層 ───────── */
