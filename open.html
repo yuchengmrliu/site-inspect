@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<!-- 下面這行讓瀏覽器直接禁止這個網頁連到任何外部網站；只准從自己的網址讀取加密圖包，圖面、照片、紀錄都傳不出去 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob: data:; manifest-src 'self'; worker-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<!-- 下面這行讓瀏覽器直接禁止這個網頁連到任何外部網站；只准兩個地方：自己的網址（讀加密圖包）、工地自己的 Google 試算表（同步查驗紀錄） -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob: data:; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; form-action 'none'; base-uri 'none'">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#12171c">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -55,6 +55,8 @@ textarea{resize:vertical;min-height:64px}
 .chk{display:flex;align-items:center;gap:12px;min-height:48px;font-size:17px;font-weight:700;cursor:pointer}.chk input{width:24px;height:24px;flex:none;accent-color:var(--acc)}
 .dot{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px}
 #bar em{position:absolute;top:4px;left:calc(50% + 10px);min-width:20px;padding:0 5px;border-radius:10px;background:var(--no);color:#fff;font:700 12px/20px system-ui}
+#sync{display:block;width:100%;min-height:26px;padding:0;border:0;background:none;font-size:13px;color:var(--mut)}#sync.wait{color:var(--acc);font-weight:700}.light #sync.wait{color:#8a5a00}
+.pair{font-size:44px;font-weight:800;letter-spacing:.2em;text-align:center;color:var(--acc);margin:6px 0}
 footer{padding:3px 8px 4px;text-align:center;font-size:12px;color:var(--mut);background:var(--card)}
 #panel{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;max-height:66%;padding:12px 0 0;background:var(--card);border-top:2px solid var(--acc);border-radius:16px 16px 0 0;box-shadow:0 -8px 24px #0007;z-index:4}
 #panel.arming{pointer-events:none}
@@ -152,7 +154,7 @@ td.y{color:var(--ok);font-weight:700}td.q{color:var(--acc);font-weight:700}td.x{
     <button data-act="export"><b>⇩</b>匯出</button>
     <button data-act="settings"><b>⚙</b>設定</button>
   </nav>
-  <footer>輔助查閱用，施工與查驗以核准圖說為準</footer>
+  <footer>輔助查閱用，施工與查驗以核准圖說為準<button id="sync" hidden></button></footer>
 </div>
 <section id="sheet" hidden></section>
 <div id="ask" hidden></div>
@@ -1315,10 +1317,10 @@ const NOFLOOR = '未分樓層';
 const NOTICE = '本工具由 AI 協助製作，只供輔助查閱，可能認錯圖或配錯樓層。\n\n所有結果都要由使用者跟核准圖說和現場核對，不能取代正式查驗。\n\n請先確認你有權使用匯入的圖面，並自行承擔使用風險。';
 
 /* ───────── 資料庫 ───────── */
-const STORES = ['files', 'drawings', 'kv', 'records', 'photos', 'photoData', 'links', 'points', 'idx'];
+const STORES = ['files', 'drawings', 'kv', 'records', 'photos', 'photoData', 'links', 'points', 'idx', 'outbox'];
 let DB;
 const openDb = () => new Promise((ok, no) => {
-  const r = indexedDB.open('site-inspect', 2);
+  const r = indexedDB.open('site-inspect', 3);
   r.onupgradeneeded = () => STORES.forEach(s => { if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); });
   r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
 });
@@ -1616,7 +1618,7 @@ const busy = async s => { const b = $('#busy'); b.hidden = !s; if (s) { $('span'
 function ask({ title, text, body, input, buttons }) {
   return new Promise(done => {
     const box = $('#ask'), inp = input && el('input', { type: 'text', value: input.value || '', placeholder: input.hint || '' });
-    const end = v => { box.hidden = true; box.replaceChildren(); done(v); };
+    const end = v => { box.hidden = true; box.replaceChildren(); done(v); }; ask.end = end;
     box.replaceChildren(el('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, el('h3', null, title), text && el('p', null, text), body, inp,
       el('div', { class: 'btns' }, buttons.map(b => el('button', { class: b.k || '', onclick: () => end(inp && b.v === true ? inp.value.trim() : b.v) }, b.t)))));
     box.hidden = false;
@@ -1787,7 +1789,7 @@ async function select(m, quiet) {
   const p = $('#panel'), top = $('.scroll', p) ? $('.scroll', p).scrollTop : 0;
   if (!quiet) { p.classList.add('arming'); clearTimeout(armT); armT = setTimeout(() => p.classList.remove('arming'), 380); } // 避免同一下連帶按到按鈕
   const st = m.status, last = m.group && m.group.last, d = last && drawing(last.planId) || drawing(m.planId);
-  const by = el('input', { type: 'text', id: 'by', value: S.by, placeholder: '查驗人員姓名', autocomplete: 'off' }), note = el('textarea', { id: 'note', placeholder: '備註（可不填）', rows: 2 });
+  const by = el('input', { type: 'text', id: 'by', value: S.by, placeholder: '查驗人員姓名', autocomplete: 'off', readOnly: !!sync.sess, title: sync.sess ? '姓名跟著 Google 帳號，要改請找管理的人' : '' }), note = el('textarea', { id: 'note', placeholder: '備註（可不填）', rows: 2 });
   const slot = el('div', null, el('div', { class: 'none' }, m.cat === 'point' ? '自訂查驗點沒有詳圖' : '找詳圖中…'));
   const ph = el('div');
   p.replaceChildren(
@@ -1801,7 +1803,7 @@ async function select(m, quiet) {
     el('div', { class: 'row' }, el('button', { id: 'shoot', onclick: () => $('#pickPhoto').click() }, '📷 拍照／選照片'), st ? el('button', { onclick: () => save('cancel') }, '取消查驗') : ''),
     ph, history(m),
     m.point ? el('button', { class: 'txt', onclick: () => delPoint(m) }, '刪除這個查驗點') : ''),
-    el('div', { class: 'row act' }, el('button', { class: 'ok big', onclick: () => save('pass') }, '✓ 通過'), el('button', { class: 'no big', onclick: () => save('fail') }, '✗ 未通過')));
+    sync.cfg && !sync.sess ? el('div', { class: 'row act' }, el('button', { class: 'pri big', onclick: login }, '用 Google 登入，才能記錄')) : el('div', { class: 'row act' }, el('button', { class: 'ok big', onclick: () => save('pass') }, '✓ 通過'), el('button', { class: 'no big', onclick: () => save('fail') }, '✗ 未通過')));
   p.hidden = false; $('.scroll', p).scrollTop = quiet ? top : 0;
   keepVisible(m); redraw(true); showPhotos(m, ph);
   if (m.cat !== 'point') { const list = await findDetails(m.cat, m.label, m.floor, m.bldg); if (S.sel === m) { await showDetail(slot, m, list, 0); if (S.sel === m && !quiet) { keepVisible(m); redraw(true); } } }   // 詳圖出來後面板會變高，再確認一次沒擋到
@@ -1819,7 +1821,7 @@ async function showDetail(slot, m, list, i) {
   const msg = e.from === 'link' ? (e.link.fileId === e.d.fileId ? '你手動框的詳圖' : '手動框選後圖已換新版，請核對位置') : e.from === 'none' ? '圖名沒寫樓層，請自行確認' : e.from === 'sheet' ? '依整張圖的樓層配對，請核對' : '自動配對，請核對';
   slot.replaceChildren(dt, el('div', { class: 'cap' }, el('b', { class: 'warn' }, msg), el('span', null, `${e.d.name}（${revText(e.d)}）`),
     list.length > 1 && el('button', { class: 'txt', onclick: () => showDetail(slot, m, list, (i + 1) % list.length) }, `換下一個（${i + 1}/${list.length}）`),
-    e.from === 'link' ? el('button', { class: 'txt', onclick: async () => { if (await sure('刪掉這個手動框選？', '刪掉後會改回自動配對。', '刪掉')) { await del('links', e.link.id); S.links = S.links.filter(l => l !== e.link); select(m, true); } } }, '刪掉重框') : frameBtn));
+    e.from === 'link' ? el('button', { class: 'txt', onclick: async () => { if (await sure('刪掉這個手動框選？', '刪掉後會改回自動配對。', '刪掉')) { await tx(['links', 'outbox'], 'readwrite', (a, b) => { a.delete(e.link.id); b.put(evt('lkd', { id: e.link.id })); }); soon(); S.links = S.links.filter(l => l !== e.link); select(m, true); } } }, '刪掉重框') : frameBtn));
   const k = dpr(); c.width = c.clientWidth * k; c.height = c.clientHeight * k;
   const s = Math.min(c.width / (box[2] - box[0]), c.height / (box[3] - box[1])) / 1.06, x = c.getContext('2d', { alpha: false });
   paint(x, dc, { x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2, s }, c.width, c.height, hiddenIn(dc, e.d));
@@ -1854,7 +1856,7 @@ async function startFrame(m) {
     if (!floors) return false;
     const old = S.links.filter(l => l.cat === m.cat && l.label === m.label && l.bldg === m.bldg && l.floors.some(f => floors.includes(f)));
     const l = { id: uid(), cat: m.cat, label: m.label, bldg: m.bldg, floors, drawingId: d.id, fileId: d.fileId, box };
-    try { await tx('links', 'readwrite', st => { old.forEach(o => { const rest = o.floors.filter(f => !floors.includes(f)); if (rest.length) st.put(Object.assign(o, { floors: rest })); else st.delete(o.id); }); st.put(l); }); } catch (e) { saveFail(e); return false; }
+    try { await tx(['links', 'outbox'], 'readwrite', (st, ob) => { old.forEach(o => { const rest = o.floors.filter(f => !floors.includes(f)); if (rest.length) { st.put(Object.assign(o, { floors: rest })); ob.put(evt('lk', o)); } else { st.delete(o.id); ob.put(evt('lkd', { id: o.id })); } }); st.put(l); ob.put(evt('lk', l)); }); soon(); } catch (e) { saveFail(e); return false; }
     S.links = await all('links'); toast('記住了'); return true;
   }, backToPlan);
 }
@@ -1874,10 +1876,12 @@ async function framed() {
 const ACT = { pass: '通過', fail: '未通過', cancel: '取消查驗' };
 async function save(action) {
   if (!S.sel) return;
+  if (sync.cfg && !sync.sess) { login(); return; }
   const m = S.sel, by = $('#by').value.trim(), note = $('#note').value.trim(), d = drawing(m.planId);
   if (!by) { $('#by').scrollIntoView({ block: 'center' }); $('#by').focus(); toast('先填查驗人員姓名'); return; }
   const r = { id: uid(), ts: new Date().toISOString(), bldg: m.bldg, floor: m.floor, cat: m.cat, label: m.label, planId: m.planId, x: m.rx, y: m.ry, tol: m.rtol, near: m.near, action, by, note, rev: revText(d), fileId: d.fileId, plan: d.name };
-  try { await put('records', r); } catch (e) { saveFail(e); return; }
+  try { await tx(['records', 'outbox'], 'readwrite', (a, b) => { a.put(r); b.put(evt('rec', named(r), r.id)); }); } catch (e) { saveFail(e); return; }
+  soon();
   S.records.push(r); if (by !== S.by) { S.by = by; kv('by', by); }
   rebuildMembers();
   toast(`${m.floor} ${m.label} ${ACT[action]}`);
@@ -1891,16 +1895,21 @@ function history(m) {
 }
 const photosOf = q => S.photos.filter(p => Core.sameSpot(proj(p), q)).sort((a, b) => a.ts < b.ts ? -1 : 1);
 const urls = new Map();
-async function photoUrl(id) { if (!urls.has(id)) { const p = await get('photoData', id); if (!p) return ''; urls.set(id, URL.createObjectURL(new Blob([p.buf], { type: 'image/jpeg' }))); } return urls.get(id); }
+async function photoBuf(id) {                                 // 別人拍的照片：要看的時候才從雲端拿，拿過就留在手機
+  const p = await get('photoData', id); if (p) return p.buf;
+  if (!sync.cfg || !sync.sess) return null;
+  try { const r = await api({ op: 'get', id }); if (!r.ok) return null; const buf = unb64(r.data); await put('photoData', { id, buf }); return buf; } catch (e) { return null; }
+}
+async function photoUrl(id) { if (!urls.has(id)) { const b = await photoBuf(id); if (!b) return ''; urls.set(id, URL.createObjectURL(new Blob([b], { type: 'image/jpeg' }))); } return urls.get(id); }
 function showPhotos(m, box) {
   const list = photosOf(m);
   box.replaceChildren(list.length ? el('div', { class: 'photos' }, list.map(p => {
     const img = el('img', { alt: '缺失照片', onclick: () => bigPhoto(p) }); photoUrl(p.id).then(u => { img.src = u; });
-    const upd = async () => { try { await put('photos', p); } catch (e) { saveFail(e); } };
+    const upd = async () => { try { await tx(['photos', 'outbox'], 'readwrite', (a, b) => { a.put(p); b.put(evt('pe', { id: p.id, kind: p.kind, note: p.note })); }); soon(); } catch (e) { saveFail(e); } };
     return el('figure', null, img,
       el('select', { 'aria-label': '照片類別', onchange: e => { p.kind = e.target.value; upd(); } }, ['缺失', '改善後', '一般'].map(k => el('option', { selected: k === p.kind }, k))),
       el('input', { type: 'text', value: p.note, placeholder: '照片說明', onchange: e => { p.note = e.target.value.trim(); upd(); } }),
-      el('button', { onclick: async () => { if (!await sure('刪除這張照片？', '刪掉就救不回來了。', '刪除')) return; try { await tx(['photos', 'photoData'], 'readwrite', (a, b) => { a.delete(p.id); b.delete(p.id); }); } catch (e) { saveFail(e); return; } S.photos = S.photos.filter(x => x !== p); showPhotos(m, box); } }, '刪除'));
+      el('button', { onclick: async () => { if (!await sure('刪除這張照片？', '刪掉就救不回來了。', '刪除')) return; try { await tx(['photos', 'photoData', 'outbox'], 'readwrite', (a, b, c) => { a.delete(p.id); b.delete(p.id); c.put(evt('pd', { id: p.id })); }); soon(); } catch (e) { saveFail(e); return; } S.photos = S.photos.filter(x => x !== p); showPhotos(m, box); } }, '刪除'));
   })) : '');
 }
 async function bigPhoto(p) { const u = await photoUrl(p.id); ask({ title: p.note || p.kind, body: el('img', { src: u, style: 'width:100%;border-radius:10px', alt: '照片' }), buttons: [{ t: '關閉', v: 0, k: 'pri' }] }); }
@@ -1924,7 +1933,7 @@ $('#pickPhoto').onchange = async e => {
     try {
       const { buf, w, h } = await shrink(f, 1600, .8);
       const p = { id: uid(), ts: new Date().toISOString(), bldg: m.bldg, floor: m.floor, cat: m.cat, label: m.label, planId: m.planId, x: m.rx, y: m.ry, tol: m.rtol, near: m.near, kind: m.status === 'pass' ? (m.group.hadFail ? '改善後' : '一般') : '缺失', note: '', w, h };
-      await tx(['photos', 'photoData'], 'readwrite', (a, b) => { a.put(p); b.put({ id: p.id, buf }); });
+      await tx(['photos', 'photoData', 'outbox'], 'readwrite', (a, b, c) => { a.put(p); b.put({ id: p.id, buf }); c.put(evt('photo', named(p), p.id)); }); soon();
       S.photos.push(p); n++;
     } catch (x) { await busy(); await saveFail(x); }
   }
@@ -1932,6 +1941,105 @@ $('#pickPhoto').onchange = async e => {
   if (n) toast(`存好 ${n} 張照片`);
   if (S.sel === m) { await select(m, true); $('#note').value = note; $('#by').value = by; }
 };
+
+/* ───────── 同步到 Google 試算表 ─────────
+   每個動作先寫進手機的 outbox（和資料同一筆交易，不會漏），有網路再送；送成功才從 outbox 拿掉。
+   別人的動作照試算表的順序抓回來，一筆一筆套用。 */
+const sync = { cfg: null, sess: null, busy: false, again: false, left: 0, err: '', at: null };
+let evtN = 0;
+const evt = (t, d, id) => ({ id: id || uid(), t, d: JSON.parse(JSON.stringify(d)), at: Date.now() + (evtN = (evtN + 1) % 1000) / 1000 });
+const named = r => Object.assign({}, r, { catName: catName(r.cat) });
+async function api(q) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 60000);
+  try { const r = await fetch(sync.cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(Object.assign({ k: sync.cfg.key, s: sync.sess && sync.sess.s }, q)), signal: c.signal }); return await r.json(); } finally { clearTimeout(t); }
+}
+async function firstOutbox() {                                // 還沒有同步功能時記的，第一次全部排進去
+  if (await kv('obInit')) return;
+  await tx(['outbox', 'kv'], 'readwrite', (ob, k) => { S.records.forEach(r => ob.put(evt('rec', named(r), r.id))); S.photos.forEach(p => ob.put(evt('photo', named(p), p.id))); S.points.forEach(p => ob.put(evt('pt', p))); S.links.forEach(l => ob.put(evt('lk', l))); k.put({ id: 'obInit', v: 1 }); });
+}
+async function loadSync() {                                   // 連線設定也是加密檔，用專用連結的鑰匙解
+  if (!online || !online.sync) return;
+  const key = linkKey() || await kv('packKey');
+  if (!key || await kv('syncV') === online.sync.v) return;
+  try { const r = await fetch(online.sync.file + '?v=' + online.sync.v); sync.cfg = JSON.parse(new TextDecoder().decode(await unlock(new Uint8Array(await r.arrayBuffer()), key))); await kv('syncCfg', sync.cfg); await kv('syncV', online.sync.v); showSync(); } catch (e) { console.warn('同步設定讀不到', e); }
+}
+let soonT;
+const soon = (ms = 1200) => { clearTimeout(soonT); soonT = setTimeout(syncNow, ms); if (ms) all('outbox').then(o => { sync.left = o.length; showSync(); }); };   // 一記下去就顯示待上傳
+async function syncNow() {
+  sync.left = (await all('outbox')).length;
+  if (!sync.cfg || !sync.sess) { showSync(); return; }
+  if (sync.busy) { sync.again = true; return; }
+  sync.busy = true; showSync();
+  try {
+    let cur = await kv('cloudAt') || 0, more = true, dev = await kv('dev'); if (!dev) await kv('dev', dev = uid().slice(0, 6));
+    const ob = (await all('outbox')).sort((a, b) => a.at - b.at), late = o => o.t === 'pe' || o.t === 'pd';
+    const send = async (list, data) => {
+      const r = await api({ op: 'sync', since: cur, ev: list.map(o => ({ e: o.id, t: o.t, d: o.d, dev })), data });
+      if (!r.ok) throw Object.assign(new Error(r.err), { code: r.err });
+      await absorb(r.ev); cur = r.cur; more = r.more; await kv('cloudAt', cur);
+      if (list.length) await tx('outbox', 'readwrite', st => list.forEach(o => st.delete(o.id)));
+      if (r.name && r.name !== S.by) { S.by = r.name; kv('by', r.name); }
+      sync.left = Math.max(0, sync.left - list.length); showSync();
+    };
+    const many = async l => { for (let i = 0; i < l.length; i += 200) await send(l.slice(i, i + 200)); };
+    await many(ob.filter(o => o.t !== 'photo' && !late(o)));  // 紀錄最重要，先送；照片一張一張送
+    for (const o of ob.filter(o => o.t === 'photo')) { const p = await get('photoData', o.id); if (p) await send([o], b64(p.buf)); else await del('outbox', o.id); }
+    await many(ob.filter(late));
+    if (!ob.length) await send([]);
+    while (more) await send([]);
+    sync.err = ''; sync.at = new Date();
+  } catch (e) {
+    sync.err = e.code === 'login' ? 'login' : e.code === 'busy' ? '試算表忙線中' : navigator.onLine === false || e instanceof TypeError || e.name === 'AbortError' ? '沒有網路' : '同步失敗（' + e.message + '）';
+    if (sync.err === 'login') { sync.sess = null; await kv('sess', ''); }
+    else if (sync.err !== '沒有網路') console.warn(e);
+  }
+  sync.busy = false; sync.left = (await all('outbox')).length; showSync();
+  if (sync.again) { sync.again = false; soon(300); }
+}
+async function absorb(ev) {                                   // 套用雲端來的事件；自己送出去的會認得，不會重複
+  if (!ev || !ev.length) return;
+  const gone = new Set((await all('outbox')).filter(o => /d$/.test(o.t)).map(o => o.d.id)), has = k => new Map(S[k].map(x => [x.id, x])), R = has('records'), P = has('photos'), Q = has('points'), L = has('links'), W = [];
+  for (const { e, t, d } of ev) {
+    if (!d || gone.has(d.id)) continue;
+    if (t === 'rec') { const o = R.get(d.id); if (!o || o.by !== d.by) { const { catName: _, ...r } = d; if (o) Object.assign(o, r); else { S.records.push(r); } R.set(r.id, o || r); W.push(['records', o || r]); } }
+    else if (t === 'photo') { if (!P.has(d.id)) { const { catName: _, fid: __, ...p } = d; S.photos.push(p); P.set(p.id, p); W.push(['photos', p]); } }
+    else if (t === 'pe') { const p = P.get(d.id); if (p) { p.kind = d.kind; p.note = d.note; W.push(['photos', p]); } }
+    else if (t === 'pd') { if (P.delete(d.id)) { S.photos = S.photos.filter(x => x.id !== d.id); W.push(['photos', null, d.id], ['photoData', null, d.id]); } }
+    else if (t === 'pt' || t === 'lk') { const k = t === 'pt' ? 'points' : 'links', M = t === 'pt' ? Q : L, o = M.get(d.id); if (o) Object.assign(o, d); else { S[k].push(d); M.set(d.id, d); } W.push([k, o || d]); }
+    else if (t === 'ptd' || t === 'lkd') { const k = t === 'ptd' ? 'points' : 'links', M = t === 'ptd' ? Q : L; if (M.delete(d.id)) { S[k] = S[k].filter(x => x.id !== d.id); W.push([k, null, d.id]); } }
+  }
+  if (!W.length) return;
+  const names = [...new Set(W.map(w => w[0]))];
+  await tx(names, 'readwrite', (...st) => { for (const [k, o, id] of W) { const s = st[names.indexOf(k)]; if (o) s.put(o); else s.delete(id); } });
+  if (S.cur && V.dc && V.mode === 'plan') { rebuildMembers(); redraw(true); } else progress();
+}
+function showSync() {
+  const b = $('#sync'); b.hidden = !sync.cfg; if (!sync.cfg) return;
+  const n = sync.left ? `，還有 ${sync.left} 筆沒上傳` : '';
+  b.className = !sync.sess || sync.left || sync.err ? 'wait' : '';
+  b.textContent = !sync.sess ? `還沒登入${n}，點這裡用 Google 登入` : sync.busy ? `同步中…${n}` : sync.err ? sync.err + (n || '，紀錄先存在手機') : sync.left ? `待上傳 ${sync.left} 筆` : `已同步 ${sync.at ? when(sync.at).slice(11) : ''}`;
+}
+$('#sync').onclick = () => { if (!sync.sess) login(); else soon(0); };
+/* 登入：開 Google 的頁面確認身分，那邊按完，這邊就會收到。主畫面版的 iPhone 也能用，不靠彈出視窗回傳 */
+async function login() {
+  if (!sync.cfg) return;
+  const n = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join(''), url = sync.cfg.login + '?n=' + n, w = window.open(url, '_blank');
+  let stop = false, res = null;
+  const box = ask({ title: '用 Google 登入', text: w ? '已經開了 Google 的登入頁。請在那一頁確認號碼一樣，按「是我本人」，再回來這裡。' : '請按下面打開登入頁，確認號碼一樣，按「是我本人」，再回來這裡。', body: el('div', null, el('div', { class: 'pair' }, n.slice(0, 4).toUpperCase()), el('a', { href: url, target: '_blank', rel: 'noopener', style: 'display:block;text-align:center;padding:12px;color:inherit' }, w ? '沒有跳出來？點這裡打開' : '打開 Google 登入頁')), buttons: [{ t: '取消', v: null }] }).then(() => { stop = true; });
+  for (let i = 0; i < 220 && !stop && !res; i++) { await wait(document.hidden ? 1000 : 2500); if (stop) break; try { const r = await api({ op: 'who', n }); if (r.err === 'off') { ask.end(null); await box; alertBox('這個帳號被停用了', '請找管理的人，在試算表的「人員」把狀態改回「可使用」。'); return; } if (r.s) res = r; } catch (e) { /* 剛切回來網路還沒好，再試 */ } }
+  if (!res) { if (!stop) ask.end(null); return; }
+  ask.end(null); await box;
+  sync.sess = { s: res.s, email: res.email }; await kv('sess', sync.sess);
+  let name = res.name;
+  while (!name) { name = await ask({ title: '你的姓名', text: `${res.email}\n\n這個名字會寫在每一筆查驗紀錄上，之後只有管理的人能改。`, input: { value: S.by, hint: '例如：王小明' }, buttons: [{ t: '確定', v: true, k: 'pri' }] }); if (name) try { const r = await api({ op: 'name', name }); name = r.name || name; } catch (e) { name = ''; toast('網路不穩，再按一次'); } }
+  S.by = name; await kv('by', name); sync.err = ''; showSync();
+  await alertBox(`${name}，登入好了`, '你的查驗紀錄和照片會自動存到工地的 Google 試算表，其他查驗人員也看得到。沒網路時會先存在手機，有網路再補傳。');
+  if (S.sel) select(S.sel, true); soon(0);
+}
+function syncCard() {
+  return el('div', { class: 'card' }, el('h3', null, '大家的紀錄'), sync.sess ? [el('p', null, `${S.by}（${sync.sess.email}）`), el('p', null, $('#sync').textContent)] : el('p', null, '登入後，紀錄會自動同步，大家都看得到。'),
+    el('div', { class: 'row' }, sync.sess ? [el('button', { class: 'pri', onclick: async () => { await syncNow(); settings('data'); } }, '立即同步'), el('button', { onclick: async () => { if (await sure('登出？', sync.left ? `還有 ${sync.left} 筆沒上傳，會先留在手機，下次登入再傳。` : '換人使用這支手機時請先登出。', '登出', 'pri')) { sync.sess = null; await kv('sess', ''); S.by = ''; await kv('by', ''); showSync(); settings('data'); } } }, '登出')] : el('button', { class: 'pri', onclick: login }, '用 Google 登入')));
+}
 
 /* 自訂查驗點：沒有編號的東西（水電、消防、開口…）也能查 */
 function pointMode() { if (!S.cur) return; if (V.mode !== 'plan') backToPlan(); closePanel(); V.mode = 'point'; banner('點一下圖面，在那個位置加一個查驗點', el('button', { onclick: () => { V.mode = 'plan'; banner(''); } }, '取消')); }
@@ -1941,12 +2049,12 @@ async function addPoint(w) {
   V.mode = 'plan'; banner('');
   if (!label) return;
   const p = { id: uid(), ...S.cur, label, x: w[0] + V.dc.ox, y: w[1] + V.dc.oy };
-  try { await put('points', p); } catch (e) { saveFail(e); return; }
+  try { await tx(['points', 'outbox'], 'readwrite', (a, b) => { a.put(p); b.put(evt('pt', p)); }); soon(); } catch (e) { saveFail(e); return; }
   S.points.push(p); rebuildMembers(); select(V.members.find(m => m.point === p));
 }
 async function delPoint(m) {
   if (!await sure('刪除這個查驗點？', m.group ? '圖上的點會消失，但已經記下的查驗紀錄會留著。' : '', '刪除')) return;
-  await del('points', m.point.id); S.points = S.points.filter(p => p !== m.point); closePanel(); rebuildMembers(); redraw(true);
+  await tx(['points', 'outbox'], 'readwrite', (a, b) => { a.delete(m.point.id); b.put(evt('ptd', { id: m.point.id })); }); soon(); S.points = S.points.filter(p => p !== m.point); closePanel(); rebuildMembers(); redraw(true);
 }
 
 /* ───────── 匯入圖檔 ───────── */
@@ -2222,17 +2330,17 @@ async function report(out) {
 async function tabData(body) {
   const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
   body.append(
-    el('div', { class: 'note' }, '資料只存在這台裝置的瀏覽器。清除瀏覽器資料、換手機都會不見，建議每天收工匯出一次備份。'),
+    sync.cfg ? syncCard() : el('div', { class: 'note' }, '資料只存在這台裝置的瀏覽器。清除瀏覽器資料、換手機都會不見，建議每天收工匯出一次備份。'),
     el('div', { class: 'card' }, el('h3', null, '目前有'), el('p', null, `${S.records.length} 筆查驗動作、${S.photos.length} 張照片、${S.drawings.length} 張圖${est ? `，用掉約 ${(est.usage / 1048576).toFixed(1)} MB` : ''}`)),
     el('div', { class: 'card' }, el('h3', null, '備份'), el('p', null, '備份檔裡有紀錄、照片和設定，不含圖面。匯入時會和現有的合併，不會蓋掉。'), el('div', { class: 'row' }, el('button', { class: 'pri', onclick: backup }, '匯出備份檔'), el('button', { onclick: () => $('#pickBackup').click() }, '匯入備份檔'))),
     S.drawings.length ? el('div', { class: 'card' }, el('h3', null, '圖包'), el('p', null, '把這台裝置上的圖和設定裝成一個檔，另一支手機匯入一次就能用。裡面有圖面內容，請小心保管。'), el('div', { class: 'row' }, el('button', { onclick: exportPack }, '匯出圖包'))) : '',
     el('div', { class: 'card' }, el('h3', null, '畫面'), el('div', { class: 'seg' }, [[false, '深色底'], [true, '白底（大太陽下）']].map(([k, v]) => el('button', { class: S.light === k ? 'on' : '', onclick: () => { S.light = k; kv('light', k); theme(); settings('data'); } }, v)))),
     el('div', { class: 'card' }, el('h3', null, '清空'), el('p', null, '換新案子時用。請先匯出備份。'), el('div', { class: 'row' },
-      el('button', { onclick: async () => { if (await sure('清空所有查驗紀錄和照片？', `會刪掉 ${S.records.length} 筆紀錄、${S.photos.length} 張照片。圖和設定會留著。\n\n刪掉就救不回來了。`, '全部刪掉')) { await wipe(['records', 'photos', 'photoData', 'points']); settings('data'); } } }, '清空紀錄'),
-      el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片全部刪掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'clean', 'over', 'preset', 'packV'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
+      el('button', { onclick: async () => { if (await sure('清空所有查驗紀錄和照片？', `會刪掉這支手機上的 ${S.records.length} 筆紀錄、${S.photos.length} 張照片。圖和設定會留著。\n\n${sync.cfg ? `試算表上的不會刪，之後會再同步回來。${sync.left ? `\n\n但還有 ${sync.left} 筆沒上傳，刪掉就救不回來了。` : ''}` : '刪掉就救不回來了。'}`, '全部刪掉')) { await wipe(['records', 'photos', 'photoData', 'points', 'outbox']); await kv('cloudAt', 0); settings('data'); soon(); } } }, '清空紀錄'),
+      el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片全部刪掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'clean', 'over', 'preset', 'packV', 'cloudAt'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
 }
 async function wipe(stores) { await tx(stores, 'readwrite', (...st) => { st.forEach(s => s.clear()); }); if (stores.includes('records')) { S.records = []; S.photos = []; S.points = []; if (V.dc && S.cur) rebuildMembers(); } }
-function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 12:05')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '不會。這個網頁沒有上傳功能，也設定成讓瀏覽器禁止它連到任何外部網站。放在網址上的圖面有加密，沒有專用連結的人打不開。沒有網路也能用。'))); }
+function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 12:27')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
 const theme = () => { document.documentElement.classList.toggle('light', S.light); V.snapCam = null; redraw(true); };
 
 /* ───────── 清單、圖層 ───────── */
@@ -2404,8 +2512,8 @@ async function exportXlsx(only) {
       const r = s2.length;
       s2.push([r, q.bldg, q.floor, q.label, q.near, q.none ? '未查驗' : res(q), p ? p.kind : '', p ? p.note : '', q.note || '', p ? when(p.ts) : '', p ? '' : '（沒有照片）']);
       if (!p) continue;
-      const raw = await get('photoData', p.id); if (!raw) { s2[r][10] = '（照片遺失）'; continue; }
-      const m = await shrink(new Blob([raw.buf], { type: 'image/jpeg' }), 1000, .78), k = Math.min(260 / m.w, 200 / m.h);
+      const raw = await photoBuf(p.id); if (!raw) { s2[r][10] = '（照片拿不到，請連上網路再匯出）'; continue; }
+      const m = await shrink(new Blob([raw], { type: 'image/jpeg' }), 1000, .78), k = Math.min(260 / m.w, 200 / m.h);
       images.push({ row: r, col: 10, w: m.w * k, h: m.h * k, data: new Uint8Array(m.buf) }); heights[r] = Math.max(30, (m.h * k + 10) * .75);
     }
     S.records.filter(pickR).slice().sort((a, b) => a.ts < b.ts ? -1 : 1).forEach((r, i) => s3.push([i + 1, when(r.ts), r.bldg, r.floor, catName(r.cat), r.label, r.near, ACT[r.action], r.by, r.note, r.plan, r.rev]));
@@ -2420,7 +2528,7 @@ async function backup() {
   try {
     const head = { app: 'site-inspect', v: 1, ts: new Date().toISOString(), by: S.by, cats: S.cats, drawings: S.drawings.map(({ fileId, ...d }) => d), links: S.links, points: S.points, records: S.records };
     const parts = [JSON.stringify(head).slice(0, -1), ',"photos":['];
-    for (const [i, p] of S.photos.entries()) { const d = await get('photoData', p.id); if (d) parts.push((i ? ',' : '') + JSON.stringify(Object.assign({}, p, { data: b64(d.buf) }))); }
+    let n = 0; for (const p of S.photos) { const d = await photoBuf(p.id); if (d) parts.push((n++ ? ',' : '') + JSON.stringify(Object.assign({}, p, { data: b64(d) }))); }
     parts.push(']}'); await busy(); await deliver(`工地查驗備份_${stamp()}.json`, parts, 'application/json'); kv('backupAt', new Date().toISOString());
   } catch (e) { await busy(); alertBox('備份沒有做成功', e.message); }
 }
@@ -2434,7 +2542,7 @@ $('#pickBackup').onchange = async e => {
     const rs = fresh('records'), ps = fresh('photos'), pt = fresh('points'), dIds = new Set(S.drawings.map(d => d.id));
     const mineL = l => S.links.some(x => x.cat === l.cat && x.label === l.label && x.bldg === l.bldg && x.floors.some(q => l.floors.includes(q))), ls = fresh('links').filter(l => !mineL(l));
     ls.forEach(l => { const d = drawing(l.drawingId); if (d) l.fileId = d.fileId; });
-    await tx(['records', 'photos', 'photoData', 'points', 'links'], 'readwrite', (a, p, d, q, l) => { rs.forEach(x => a.put(x)); ps.forEach(({ data, ...x }) => { p.put(x); d.put({ id: x.id, buf: unb64(data) }); }); pt.forEach(x => q.put(x)); ls.forEach(x => l.put(x)); });
+    await tx(['records', 'photos', 'photoData', 'points', 'links', 'outbox'], 'readwrite', (a, p, d, q, l, ob) => { rs.forEach(x => ob.put(evt('rec', named(x), x.id))); ps.forEach(({ data, ...x }) => ob.put(evt('photo', named(x), x.id))); pt.forEach(x => ob.put(evt('pt', x))); ls.forEach(x => ob.put(evt('lk', x))); rs.forEach(x => a.put(x)); ps.forEach(({ data, ...x }) => { p.put(x); d.put({ id: x.id, buf: unb64(data) }); }); pt.forEach(x => q.put(x)); ls.forEach(x => l.put(x)); });
     for (const k of ['records', 'photos', 'points', 'links']) S[k] = await all(k);
     // 還沒匯入的圖：先記住設定，之後匯入同檔名的圖就直接套用
     S.preset = { cats: b.cats, drawings: (b.drawings || []).filter(d => !dIds.has(d.id)) }; await kv('preset', S.preset);
@@ -2473,7 +2581,9 @@ $('#bar').onclick = async e => {
     if (c) await go(c.bldg, c.floor, c.planId);
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && isSecureContext) navigator.serviceWorker.register('sw.js').catch(e => console.warn('離線功能沒有啟用', e));
     if ('serviceWorker' in navigator && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { const t = setInterval(() => { if (['#panel', '#sheet', '#ask', '#busy'].every(q => $(q).hidden) && V.mode === 'plan') { clearInterval(t); location.reload(); } }, 800); });   // 工具有新版：等手上的事做完就重開
+    sync.cfg = await kv('syncCfg') || null; sync.sess = await kv('sess') || null; await firstOutbox(); showSync(); setInterval(() => { if (!document.hidden) soon(0); }, 60000); addEventListener('online', () => soon(0)); document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(0); });
     await startOnline();
+    await loadSync(); soon(0);
   } catch (e) { console.error(e); alertBox('這個瀏覽器不能存資料', '請改用 Chrome、Edge 或 Safari 的一般視窗（不要用無痕模式）。\n\n（' + (e && e.message) + '）'); }
 })();
 })();
