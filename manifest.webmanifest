@@ -1,0 +1,16 @@
+{
+ "name": "工地查驗",
+ "short_name": "工地查驗",
+ "start_url": "./",
+ "display": "standalone",
+ "background_color": "#12171c",
+ "theme_color": "#12171c",
+ "icons": [
+  {
+   "src": "icon.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any maskable"
+  }
+ ]
+}

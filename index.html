@@ -1,0 +1,2283 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- 下面這行讓瀏覽器直接禁止這個網頁連到任何外部網站：圖面、照片、紀錄都傳不出去 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob: data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#12171c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="工地查驗">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<title>工地查驗</title>
+<style>
+:root{--bg:#12171c;--card:#1c232a;--card2:#27313a;--line:#36424d;--tx:#eef2f5;--mut:#9fb0bd;--acc:#ffc933;--accTx:#1a1500;--ok:#23a566;--no:#e0454b;--cv:#0d1115;color-scheme:dark}
+:root.light{--bg:#f3f5f6;--card:#fff;--card2:#e9edf0;--line:#c6ced5;--tx:#14191d;--mut:#55636e;--acc:#e0a100;--accTx:#1a1500;--ok:#14804a;--no:#c92a31;--cv:#fff;color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;overscroll-behavior:none}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--card2);cursor:pointer}
+button:active{filter:brightness(1.2)}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+button.pri{background:var(--acc);border-color:var(--acc);color:var(--accTx);font-weight:700}
+button.ok{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:700}
+button.no{background:var(--no);border-color:var(--no);color:#fff;font-weight:700}
+button.ghost{background:none}
+button.txt{background:none;border:0;padding:0 6px;color:var(--mut);text-decoration:underline;text-underline-offset:3px}
+button:disabled{opacity:.45}
+input[type=text],textarea,select{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+textarea{resize:vertical;min-height:64px}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#top{display:flex;gap:8px;align-items:center;padding:8px;background:var(--card);border-bottom:1px solid var(--line)}
+#floor{width:auto;max-width:46%;background:var(--acc);border-color:var(--acc);color:var(--accTx);font-weight:800;font-size:18px}
+#plan{flex:1 1 0;min-width:0}
+#prog{margin-left:auto;font-size:14px;color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+#prog b{color:var(--no)}
+#stage{position:relative;flex:1;min-height:0;overflow:hidden;background:var(--cv)}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
+#banner{position:absolute;left:8px;right:8px;top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border-radius:12px;background:var(--card);border:1px solid var(--acc);box-shadow:0 4px 16px #0006;z-index:3}
+#banner span{flex:1 1 150px;min-width:0;font-size:15px}
+#empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;background:var(--bg);z-index:2}
+#empty h1{margin:0;font-size:24px}
+#empty p{margin:0;color:var(--mut);max-width:32em}
+#busy{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;background:color-mix(in srgb,var(--bg) 78%,transparent);z-index:6}
+#busy i{width:38px;height:38px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--acc);animation:r .9s linear infinite}
+@keyframes r{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){#busy i{animation-duration:4s}}
+#bar{display:flex;background:var(--card);border-top:1px solid var(--line)}
+#bar button{position:relative;flex:1;min-height:56px;padding:4px 0;border:0;border-radius:0;background:none;font-size:12.5px;line-height:1.3}
+#bar b{display:block;font-size:19px;line-height:1.25;font-weight:400}
+#bar button.on{color:var(--acc);font-weight:700}
+.light #bar button.on{color:#8a5a00}
+.chk{display:flex;align-items:center;gap:12px;min-height:48px;font-size:17px;font-weight:700;cursor:pointer}.chk input{width:24px;height:24px;flex:none;accent-color:var(--acc)}
+.dot{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px}
+#bar em{position:absolute;top:4px;left:calc(50% + 10px);min-width:20px;padding:0 5px;border-radius:10px;background:var(--no);color:#fff;font:700 12px/20px system-ui}
+footer{padding:3px 8px 4px;text-align:center;font-size:12px;color:var(--mut);background:var(--card)}
+#panel{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;max-height:66%;padding:12px 0 0;background:var(--card);border-top:2px solid var(--acc);border-radius:16px 16px 0 0;box-shadow:0 -8px 24px #0007;z-index:4}
+#panel.arming{pointer-events:none}
+.scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 14px 14px}
+.act{margin:0;padding:10px 14px;border-top:1px solid var(--line);background:var(--card)}
+.ph{display:flex;align-items:center;gap:10px;margin:0 14px 8px}
+.ph h2{margin:0;font-size:24px;line-height:1.2}
+.ph small{color:var(--mut);font-size:14px}
+.ph button{margin-left:auto;min-width:44px;padding:0;font-size:20px;background:none;border:0}
+.tag{display:inline-block;padding:2px 10px;border-radius:20px;font-size:14px;font-weight:700;background:var(--card2);white-space:nowrap}
+.tag.pass{background:var(--ok);color:#fff}.tag.fail{background:var(--no);color:#fff}
+.dt{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--cv);cursor:zoom-in}
+.dt canvas{display:block;width:100%;height:210px}
+.dt+.cap{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin:4px 0 8px;font-size:14px;color:var(--mut)}
+.warn{color:var(--acc);font-weight:600}
+.light .warn{color:#8a5a00}
+.none{padding:18px;text-align:center;border:1px dashed var(--line);border-radius:12px;color:var(--mut);margin-bottom:6px}
+.row{display:flex;gap:10px;margin-top:10px}.row>*{flex:1;min-width:0}
+.big{min-height:56px;font-size:19px}
+label.f{display:block;margin-top:10px;font-size:14px;color:var(--mut)}
+label.f>*{margin-top:3px;color:var(--tx);font-size:16px}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
+.photos figure{margin:0;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.photos img{display:block;width:100%;height:120px;object-fit:cover;border-radius:8px}
+.photos input,.photos select{margin-top:6px;min-height:40px;padding:4px 8px;font-size:15px}
+.photos button{margin-top:6px;width:100%;min-height:40px}
+.hist{margin:12px 0 0;padding:0;list-style:none;font-size:14px}
+.hist li{padding:6px 0;border-top:1px solid var(--line)}
+.hist time{color:var(--mut)}
+#sheet{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;background:var(--bg);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#sheet>header{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--line)}
+#sheet>header h2{margin:0;font-size:20px;flex:1}
+.tabs{display:flex;overflow-x:auto;background:var(--card);border-bottom:1px solid var(--line)}
+.tabs button{flex:1 0 auto;border:0;border-radius:0;background:none;border-bottom:3px solid transparent;color:var(--mut)}
+.tabs button.on{color:var(--tx);border-color:var(--acc);font-weight:700}
+.body{flex:1;overflow:auto;padding:14px;width:100%;max-width:860px;margin:0 auto}
+.card{padding:12px;margin-bottom:12px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.card h3{margin:0 0 4px;font-size:17px;overflow-wrap:anywhere}
+.card p{margin:4px 0;font-size:14px;color:var(--mut);overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0 12px}
+.seg{display:flex}.seg button{flex:1;border-radius:0}.seg button:first-child{border-radius:10px 0 0 10px}.seg button:last-child{border-radius:0 10px 10px 0}
+.seg button.on{background:var(--acc);border-color:var(--acc);color:var(--accTx);font-weight:700}
+.sum{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;list-style:none;overflow-wrap:anywhere}.sum::-webkit-details-marker{display:none}
+.sum::after{content:'修改 ▾';margin-left:auto;color:var(--acc);white-space:nowrap;font-weight:700}
+.light .sum::after{color:#8a5a00}
+.lays{max-height:260px;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:10px}
+.lays label{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 12px;border-bottom:1px solid var(--line)}
+.lays label:last-child{border:0}
+.lays input{width:22px;height:22px;accent-color:var(--acc)}
+.lays span{flex:1;overflow-wrap:anywhere}.lays small{color:var(--mut)}
+.item{display:flex;width:100%;min-height:60px;margin-bottom:8px;padding:8px 12px;gap:10px;align-items:center;text-align:left;background:var(--card)}
+.item div{flex:1;min-width:0}.item small{display:block;color:var(--mut);overflow-wrap:anywhere}
+.item img{width:52px;height:52px;object-fit:cover;border-radius:8px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;font-size:14px;margin-top:6px}
+th,td{padding:5px 10px;border:1px solid var(--line);text-align:center;white-space:nowrap}
+td.y{color:var(--ok);font-weight:700}td.q{color:var(--acc);font-weight:700}td.x{color:var(--no);font-weight:700}
+.note{padding:10px 12px;margin-bottom:12px;border-left:4px solid var(--acc);background:var(--card);border-radius:0 10px 10px 0;font-size:15px}
+#ask{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:18px;background:#000a}
+#ask>div{width:min(460px,100%);max-height:88vh;overflow:auto;padding:18px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+#ask h3{margin:0 0 8px;font-size:20px}
+#ask p{margin:0 0 10px;white-space:pre-line}
+#ask .btns{display:grid;gap:8px;margin-top:14px}
+#toast{position:fixed;left:50%;top:calc(74px + env(safe-area-inset-top));transform:translate(-50%,-20px);max-width:88vw;padding:10px 18px;border-radius:24px;background:var(--tx);color:var(--bg);font-weight:700;opacity:0;pointer-events:none;transition:.2s;z-index:50}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@media (min-width:900px){
+  #panel{left:auto;top:0;width:400px;max-height:none;border-top:0;border-left:2px solid var(--acc);border-radius:0}
+  #banner{right:auto;max-width:620px}
+  .dt canvas{height:300px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <select id="floor" aria-label="選樓層"></select>
+    <select id="plan" aria-label="選平面圖" hidden></select>
+    <span id="prog" aria-live="polite"></span>
+    <button id="btnLayers" class="ghost">圖層</button>
+  </header>
+  <main id="stage">
+    <canvas id="cv" aria-label="圖面"></canvas>
+    <div id="banner" hidden></div>
+    <div id="empty" hidden></div>
+    <div id="busy" hidden><i></i><span></span></div>
+    <aside id="panel" hidden></aside>
+  </main>
+  <nav id="bar">
+    <button data-act="fit"><b>⤢</b>全圖</button>
+    <button data-act="list"><b>☰</b>缺失清單<em id="failN" hidden></em></button>
+    <button data-act="over" id="btnOver"><b>⧉</b>套圖</button>
+    <button data-act="point"><b>＋</b>加查驗點</button>
+    <button data-act="export"><b>⇩</b>匯出</button>
+    <button data-act="settings"><b>⚙</b>設定</button>
+  </nav>
+  <footer>輔助查閱用，施工與查驗以核准圖說為準</footer>
+</div>
+<section id="sheet" hidden></section>
+<div id="ask" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="pickDxf" multiple hidden>
+<input type="file" id="pickNew" accept=".dxf,.DXF" hidden>
+<input type="file" id="pickPhoto" accept="image/*" multiple hidden>
+<input type="file" id="pickBackup" accept=".json,application/json" hidden>
+<script>
+/* 核心：不碰畫面，可以單獨測試。讀 DXF → 攤平 → 認構件 → 配詳圖 → 產生 xlsx */
+const Core = (() => {
+'use strict';
+
+/* ───────── 文字、樓層、編號 ───────── */
+const norm = s => String(s == null ? '' : s).normalize('NFKC').trim();
+const CN = { 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+const BIG = { 壹: '一', 貳: '二', 贰: '二', 參: '三', 叁: '三', 叄: '三', 肆: '四', 伍: '五', 陸: '六', 柒: '七', 捌: '八', 玖: '九', 拾: '十' };   // 圖名常用大寫數字
+function num(s) {
+  if (/^\d+$/.test(s)) return +s;
+  const m = /^([一二兩三四五六七八九])?十([一二三四五六七八九])?$/.exec(s);
+  if (m) return (m[1] ? CN[m[1]] : 1) * 10 + (m[2] ? CN[m[2]] : 0);
+  return CN[s] || NaN;
+}
+// 樓層排序值：B2F=-2、1F=1、RF=100、R1F=101
+const floorName = o => o < 0 ? 'B' + -o + 'F' : o === 100 ? 'RF' : o > 100 ? 'R' + (o - 100) + 'F' : o + 'F';
+function floorOrd(n) {
+  const m = /^(B|R)?(\d{1,2})?F$/.exec(n);
+  if (!m) return 999;
+  return m[1] === 'B' ? -m[2] : m[1] === 'R' ? 100 + (+m[2] || 0) : +m[2];
+}
+const N = '(\\d{1,2}|[一二兩三四五六七八九十]{1,3})', P = '(地下室?|屋突|B|R)?', U = '(FL?(?![A-Za-z])|層|樓)';
+const HEAD = '(^|[^A-Za-z0-9.同每某上下各第])';
+const RE_RANGE = new RegExp(HEAD + P + N + U + '?\\s*(?:~|-|–|—|至|到|∼)\\s*' + P + '(?:' + N + ')?' + U, 'g');
+const RE_ONE = new RegExp(HEAD + P + N + U, 'g');
+const RE_ROOF = /(屋突層|屋頂(?:突出物)?層?|(?:^|[^A-Za-z0-9])RF(?![A-Za-z0-9]))/g;
+const ordOf = (p, n) => !p ? n : /^(地下|B)/.test(p) ? -n : 100 + n;
+function scanFloors(str) {
+  const set = new Set();
+  let s = norm(str).replace(/[壹貳贰參叁叄肆伍陸柒捌玖拾]/g, c => BIG[c]);
+  s = s.replace(/屋突([一二三])層?\s*(?:至|~|到)\s*屋頂層?/g, (_, n) => { for (let i = CN[n]; i <= 2; i++) set.add(100 + i); set.add(100); return '§'; });
+  s = s.replace(RE_RANGE, (all, h, p1, n1, u1, p2, n2, u2) => {
+    const a0 = num(n1), b0 = n2 ? num(n2) : p2 === 'R' ? 0 : NaN;
+    if (!a0 || Number.isNaN(b0)) return all;
+    if (!p2 && p1 && !u1 && p1 !== 'B') p2 = p1;            // 地下一至三層
+    let a = ordOf(p1, a0), b = p2 === 'R' && !n2 ? 100 : ordOf(p2, b0);
+    if (a > b) [a, b] = [b, a];
+    if (a < 100 && b >= 100) { set.add(a); set.add(b); }     // 3F~RF：中間有幾層無從得知，只記頭尾
+    else for (let i = a; i <= b; i++) if (i) set.add(i);
+    return h + '§';
+  });
+  s = s.replace(RE_ONE, (all, h, p, n) => {
+    const v = num(n);
+    if (!v) return all;
+    set.add(ordOf(p, v));
+    return h + '§';
+  });
+  s = s.replace(RE_ROOF, all => { set.add(/屋突/.test(all) ? 101 : 100); return '§'; });
+  return { floors: [...set].sort((a, b) => a - b).map(floorName), rest: s };
+}
+const parseFloors = s => scanFloors(s).floors;
+function floorCell(s) {                                       // 整串文字就是樓層（配筋表左欄用）
+  const r = scanFloors(s);
+  return r.floors.length && !r.rest.replace(/[§\s()、,.~\-FL]/g, '') ? r.floors : null;
+}
+function parseBldg(s) {
+  const m = /([A-Za-z]\d{0,2}|\d{1,2}|[甲乙丙丁戊己])\s*[棟栋]/.exec(norm(s));
+  return m ? m[1].toUpperCase() + '棟' : '';
+}
+function parseRev(s) {
+  s = norm(s);
+  const m = /(?:^|[^A-Za-z])(?:rev|ver|v)\.?\s*(\d+(?:\.\d+)?)/i.exec(s);
+  if (m) return 'V' + m[1];
+  const d = /(20\d\d[.\-/]?\d{1,2}[.\-/]?\d{1,2}|1\d\d[.\-/]?[01]\d[.\-/]?[0-3]\d)/.exec(s);
+  return d ? d[1] : '';
+}
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const NUMPART = "\\d{1,3}(?:-\\d{1,2})?[A-Za-z]{0,2}'?";
+const SIZE = '\\(?\\s*(\\d{2,4})\\s*[xX×*]\\s*(\\d{2,4})\\s*(?:cm|mm)?\\s*\\)?';
+const RE_SIZE = new RegExp('^' + SIZE + '$');
+function compileCats(cats) {                                  // 開頭長的先比，避免 W 搶走 WD
+  const all = [];
+  for (const c of cats) for (const p of c.prefixes) if (p) all.push({ p, cat: c.id });
+  all.sort((a, b) => b.p.length - a.p.length);
+  const alt = all.map(x => esc(x.p)).join('|') || '(?!)';
+  return {
+    full: new RegExp('^(' + alt + ')(' + NUMPART + ')(?:\\s*' + SIZE + ')?$'),
+    lead: new RegExp('^(' + alt + ')(' + NUMPART + ')(?![A-Za-z0-9])'),
+    floorLead: /^((?:B|R)?\d{1,2}|R)F?(?:\s*~\s*((?:B|R)?\d{1,2}|R)F?)?[\s\-=]*(?=[A-Za-z])/,   // 1G4、2~14b1、B1~B3b2、Rb1
+    catOf: p => all.find(x => x.p === p).cat
+  };
+}
+function parseLabel(s, cc) {
+  const m = cc.full.exec(norm(s).replace(/\s+/g, ' '));
+  if (!m || /^[BR]\d{1,2}F$/.test(m[1] + m[2])) return null;                 // B1F 是樓層，不是梁 B1
+  return { cat: cc.catOf(m[1]), label: m[1] + m[2], w: +m[3] || 0, h: +m[4] || 0 };
+}
+function parseLabelList(s, cc) {                              // 「C1、C2」「C1~C4」
+  const t = norm(s), out = [];
+  const rg = /^([A-Za-z]+)(\d{1,3})\s*~\s*([A-Za-z]+)?(\d{1,3})$/.exec(t);
+  if (rg && (!rg[3] || rg[3] === rg[1]) && +rg[4] > +rg[2] && +rg[4] - rg[2] < 40) {
+    for (let i = +rg[2]; i <= +rg[4]; i++) { const l = parseLabel(rg[1] + i, cc); if (!l) return null; out.push(l); }
+    return out;
+  }
+  for (const p of t.split(/[,、\s/&;]+/)) { if (!p) continue; const l = parseLabel(p, cc); if (!l) return null; out.push(l); }
+  return out.length ? out : null;
+}
+function parseTitle(s, cc) {                                  // 詳圖圖名：「G2 (50x70) 配筋圖(3F~5F)」「4G13 (70x90)」
+  let t = norm(s).replace(/\s+/g, ' ');
+  if (!t || t.length > 48) return null;
+  let floors = null;
+  const labels = [];
+  const f = cc.floorLead.exec(t);
+  if (f && cc.lead.test(t.slice(f[0].length))) { floors = parseFloors(f[1] + 'F' + (f[2] ? '~' + f[2] + 'F' : '')); t = t.slice(f[0].length); }
+  for (;;) {
+    const m = cc.lead.exec(t);
+    if (!m) break;
+    labels.push({ cat: cc.catOf(m[1]), label: m[1] + m[2] });
+    t = t.slice(m[0].length).replace(/^[,、\s/&~=]+/, '');      // 門窗表常寫「D1=690x395」
+  }
+  if (!labels.length) return null;
+  if (t && !/[\u4e00-\u9fff(]/.test(t) && !RE_SIZE.test(t)) return null;
+  if (/#\d/.test(t)) return null;                             // 是配筋說明，不是圖名
+  const fl = parseFloors(t);
+  return { labels, floors: fl.length ? fl : floors };
+}
+
+/* ───────── DXF 讀取 ───────── */
+const CODEPAGE = { ANSI_950: 'big5', ANSI_936: 'gbk', ANSI_932: 'shift_jis', ANSI_949: 'euc-kr' };
+function decode(buf) {
+  const u8 = new Uint8Array(buf);
+  const head = new TextDecoder('latin1').decode(u8.subarray(0, 60000));
+  if (/^AC10\d\d/.test(head)) throw new Error('這是 DWG 檔，請先轉成 DXF 再匯入（說明書有寫怎麼轉）');
+  if (head.startsWith('AutoCAD Binary DXF')) throw new Error('這是「二進位」DXF，請另存成一般的文字 DXF');
+  if (!/SECTION/.test(head)) throw new Error('這個檔案不是 DXF');
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(u8); } catch (e) { /* 不是 UTF-8，改用舊編碼 */ }
+  const cp = /\$DWGCODEPAGE\s+3\s+(\S+)/.exec(head);
+  return new TextDecoder(CODEPAGE[cp && cp[1].toUpperCase()] || 'big5').decode(u8);
+}
+const uni = s => s.replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+const plain = s => uni(s).replace(/%%[cC]/g, 'Ø').replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±').replace(/%%[uUoOkK]/g, '').replace(/\^[JIM]/g, ' ').replace(/%%(\d{3})/g, (_, d) => String.fromCharCode(+d));
+function mtext(s) {
+  s = uni(s).replace(/\\\\/g, '\u0001').replace(/\\\{/g, '\u0002').replace(/\\\}/g, '\u0003');
+  s = s.replace(/\\S([^;]*);/g, (_, x) => x.replace(/[\^#]/, '/')).replace(/\\P/g, '\n').replace(/\\~/g, ' ');
+  s = s.replace(/\\[ACcFfHQTWp][^;\\]*;/g, '').replace(/\\[LlOoKkNX]/g, '').replace(/[{}]/g, '');
+  return plain(s.replace(/\u0001/g, '\\').replace(/\u0002/g, '{').replace(/\u0003/g, '}').replace(/\^[IJ]/g, ' ')).trim();
+}
+const TAU = Math.PI * 2, D2R = Math.PI / 180;
+function arcPts(cx, cy, r, a0, a1, out) {
+  if (a1 <= a0) a1 += TAU;
+  const n = Math.max(3, Math.ceil((a1 - a0) / (Math.PI / 18)));
+  for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; out.push(cx + r * Math.cos(a), cy + r * Math.sin(a)); }
+  return out;
+}
+function bulged(vs, closed) {                                 // vs: [x,y,bulge]
+  const out = [];
+  const n = vs.length;
+  for (let i = 0; i < n; i++) {
+    const [x, y, b] = vs[i];
+    out.push(x, y);
+    if (!b || (i === n - 1 && !closed)) continue;
+    const [x2, y2] = vs[(i + 1) % n], th = 4 * Math.atan(b), dx = x2 - x, dy = y2 - y, c = Math.hypot(dx, dy);
+    if (!c) continue;
+    const k = (1 - b * b) / (4 * b), cx = (x + x2) / 2 - dy * k, cy = (y + y2) / 2 + dx * k;
+    const r = Math.hypot(x - cx, y - cy), s = Math.atan2(y - cy, x - cx), m = Math.max(2, Math.ceil(Math.abs(th) / (Math.PI / 18)));
+    for (let j = 1; j < m; j++) out.push(cx + r * Math.cos(s + th * j / m), cy + r * Math.sin(s + th * j / m));
+  }
+  return out;
+}
+function spline(e) {
+  const deg = e.n(71, 3), kn = e.all(40), cx = e.all(10), cy = e.all(20), fx = e.all(11), fy = e.all(21), w = e.all(41);
+  const out = [];
+  if (cx.length <= deg || kn.length < cx.length + deg + 1) {
+    const xs = fx.length ? fx : cx, ys = fx.length ? fy : cy;
+    xs.forEach((x, i) => out.push(x, ys[i]));
+    return out;
+  }
+  const lo = kn[deg], hi = kn[cx.length], steps = Math.min(200, cx.length * 6);
+  for (let s = 0; s <= steps; s++) {
+    const t = Math.min(lo + (hi - lo) * s / steps, hi - (hi - lo) * 1e-9);
+    let k = deg;
+    while (k < cx.length - 1 && kn[k + 1] <= t) k++;
+    const d = [];
+    for (let j = 0; j <= deg; j++) { const i = j + k - deg, q = w[i] || 1; d.push([cx[i] * q, cy[i] * q, q]); }
+    for (let r = 1; r <= deg; r++) for (let j = deg; j >= r; j--) {
+      const i = j + k - deg, den = kn[i + deg - r + 1] - kn[i], a = den ? (t - kn[i]) / den : 0;
+      for (let q = 0; q < 3; q++) d[j][q] = (1 - a) * d[j - 1][q] + a * d[j][q];
+    }
+    out.push(d[deg][0] / d[deg][2], d[deg][1] / d[deg][2]);
+  }
+  return out;
+}
+class Ent {
+  constructor(t) { this.t = t; this.c = []; this.v = []; }
+  s(code, d) { const i = this.c.indexOf(code); return i < 0 ? d : this.v[i]; }
+  n(code, d = 0) { const i = this.c.indexOf(code); if (i < 0) return d; const x = parseFloat(this.v[i]); return Number.isFinite(x) ? x : d; }
+  all(code) { const r = []; for (let i = 0; i < this.c.length; i++) if (this.c[i] === code) r.push(parseFloat(this.v[i])); return r; }
+}
+function hatchLoops(e) {
+  const loops = [];
+  let i = e.c.indexOf(91);
+  if (i < 0) return loops;
+  const { c, v } = e, f = k => parseFloat(v[k]);
+  const next = code => { while (i < c.length && c[i] !== code) { if (c[i] === 75 || c[i] === 98) return false; i++; } return i < c.length; };
+  let n = +v[i++];
+  while (n-- > 0 && next(92)) {
+    const flag = +v[i++];
+    if (flag & 2) {
+      if (!next(93)) break;
+      let m = +v[i++];
+      const vs = [];
+      while (m-- > 0 && next(10)) { const x = f(i), y = f(i + 1); i += 2; let b = 0; if (c[i] === 42) b = f(i++); vs.push([x, y, b]); }
+      loops.push(bulged(vs, true));
+    } else {
+      if (!next(93)) break;
+      let m = +v[i++];
+      const p = [];
+      while (m-- > 0 && next(72)) {
+        const ty = +v[i++];
+        if (ty === 1) { p.push(f(i), f(i + 1), f(i + 2), f(i + 3)); i += 4; }
+        else if (ty === 2) {
+          const [x, y, r, a, b, ccw] = [f(i), f(i + 1), f(i + 2), f(i + 3), f(i + 4), +v[i + 5]]; i += 6;
+          const q = ccw ? arcPts(x, y, r, a * D2R, b * D2R, []) : arcPts(x, y, r, -b * D2R, -a * D2R, []);
+          if (!ccw) { for (let k = q.length - 2; k >= 0; k -= 2) p.push(q[k], q[k + 1]); } else p.push(...q);
+        } else { m = 0; p.length = 0; }
+      }
+      if (p.length > 4) loops.push(p);
+    }
+  }
+  return loops;
+}
+/* 一個 DXF 圖元 → 內部格式。k: p=折線 f=填滿 t=文字 i=圖塊 */
+function convert(e, out, skipped) {
+  if (e.n(60) === 1 || e.n(67) === 1) return;
+  const base = { l: e.s(8, '0'), col: e.c.includes(62) ? Math.abs(e.n(62)) : 256 };
+  const flip = e.n(230, 1) < 0;
+  const push = o => { if (flip) o.flip = true; out.push(Object.assign(o, base)); };
+  const path = (pts, closed) => { if (pts.length >= 4 && pts.every(Number.isFinite)) push({ k: 'p', pts, closed: !!closed }); };
+  switch (e.t) {
+    case 'LINE': { const o = { k: 'p', pts: [e.n(10), e.n(20), e.n(11), e.n(21)], closed: false }; if (o.pts.every(Number.isFinite)) out.push(Object.assign(o, base)); break; }
+    case 'LWPOLYLINE': {
+      const vs = [];
+      for (let i = 0; i < e.c.length; i++) {
+        if (e.c[i] === 10) vs.push([parseFloat(e.v[i]), 0, 0]);
+        else if (e.c[i] === 20 && vs.length) vs[vs.length - 1][1] = parseFloat(e.v[i]);
+        else if (e.c[i] === 42 && vs.length) vs[vs.length - 1][2] = parseFloat(e.v[i]);
+      }
+      const cl = (e.n(70) & 1) === 1;
+      path(bulged(vs, cl), cl);
+      break;
+    }
+    case 'POLYLINE': {
+      if (e.n(70) & 80) { skipped['3D網面'] = (skipped['3D網面'] || 0) + 1; break; }
+      const cl = (e.n(70) & 1) === 1;
+      path(bulged(e.verts || [], cl), cl);
+      break;
+    }
+    case 'CIRCLE': path(arcPts(e.n(10), e.n(20), e.n(40), 0, TAU, []), true); if (out.length) out[out.length - 1].round = true; break;
+    case 'ARC': path(arcPts(e.n(10), e.n(20), e.n(40), e.n(50) * D2R, e.n(51) * D2R, []), false); break;
+    case 'ELLIPSE': {
+      const mx = e.n(11), my = e.n(21), q = e.n(40, 1), a = e.n(41), b = e.n(42, TAU), u = arcPts(0, 0, 1, a, b, []), pts = [];
+      for (let i = 0; i < u.length; i += 2) pts.push(e.n(10) + mx * u[i] - my * q * u[i + 1], e.n(20) + my * u[i] + mx * q * u[i + 1]);
+      if (pts.length) out.push(Object.assign({ k: 'p', pts, closed: Math.abs(b - a - TAU) < 1e-3 }, base));
+      break;
+    }
+    case 'SPLINE': { const p = spline(e); if (p.length >= 4 && p.every(Number.isFinite)) out.push(Object.assign({ k: 'p', pts: p, closed: false }, base)); break; }
+    case 'LEADER': { const x = e.all(10), y = e.all(20), p = []; x.forEach((v, i) => p.push(v, y[i])); path(p, false); break; }
+    case 'MLINE': {
+      const vs = [];
+      for (let i = 0; i < e.c.length; i++) {
+        const c = e.c[i], v = parseFloat(e.v[i]);
+        if (c === 11) vs.push({ x: v, y: 0, mx: 0, my: 0, off: [] });
+        else if (!vs.length) continue;
+        else { const q = vs[vs.length - 1]; if (c === 21) q.y = v; else if (c === 13) q.mx = v; else if (c === 23) q.my = v; else if (c === 74) q.off.push(null); else if (c === 41 && q.off.length && q.off[q.off.length - 1] === null) q.off[q.off.length - 1] = v; }
+      }
+      if (vs.length > 1) for (let j = 0; j < vs[0].off.length; j++) {
+        const p = [];
+        for (const q of vs) { const o = q.off[j] || 0; p.push(q.x + q.mx * o, q.y + q.my * o); }
+        path(p, (e.n(71) & 2) === 2);
+      }
+      break;
+    }
+    case 'SOLID': case 'TRACE': push({ k: 'f', pts: [e.n(10), e.n(20), e.n(11), e.n(21), e.n(13, e.n(12)), e.n(23, e.n(22)), e.n(12), e.n(22)] }); break;
+    case 'HATCH': if (e.n(70) === 1) for (const p of hatchLoops(e)) if (p.length >= 6 && p.every(Number.isFinite)) push({ k: 'f', pts: p }); break;
+    case 'TEXT': case 'ATTRIB': {
+      const s = plain(e.s(1, '')).trim();
+      if (!s || (e.t === 'ATTRIB' && (e.n(70) & 1))) break;
+      const ha = e.n(72), va = e.t === 'ATTRIB' ? e.n(74) : e.n(73), alt = (ha || va) && ha !== 3 && ha !== 5 && e.c.includes(11);
+      push({ k: 't', s, x: e.n(alt ? 11 : 10), y: e.n(alt ? 21 : 20), h: e.n(40, 1), rot: e.n(50) * D2R, wf: e.n(41, 1) || 1,
+        hx: ha === 1 || ha === 4 ? .5 : ha === 2 ? 1 : 0, vy: ha === 4 || va === 2 ? .5 : va === 3 ? 1 : 0 });
+      break;
+    }
+    case 'MTEXT': {
+      let s = '';
+      for (let i = 0; i < e.c.length; i++) if (e.c[i] === 3) s += e.v[i];
+      s = mtext(s + e.s(1, ''));
+      if (!s) break;
+      const a = e.n(71, 1) - 1, rot = e.c.includes(11) ? Math.atan2(e.n(21), e.n(11)) : e.n(50) * D2R;
+      push({ k: 't', s, x: e.n(10), y: e.n(20), h: e.n(40, 1), rot, wf: 1, hx: (a % 3) / 2, vy: 1 - Math.floor(a / 3) / 2 });
+      break;
+    }
+    case 'INSERT': case 'DIMENSION': {
+      const dim = e.t === 'DIMENSION', name = e.s(2);
+      if (!name) break;
+      push({ k: 'i', name, x: dim ? e.n(12) : e.n(10), y: dim ? e.n(22) : e.n(20), sx: dim ? 1 : e.n(41, 1), sy: dim ? 1 : e.n(42, 1), rot: dim ? 0 : e.n(50) * D2R,
+        nc: Math.max(1, dim ? 1 : e.n(70, 1)), nr: Math.max(1, dim ? 1 : e.n(71, 1)), dc: e.n(44), dr: e.n(45) });
+      break;
+    }
+    case 'ENDSEC': case 'VERTEX': case 'SEQEND': case 'ATTDEF': case 'POINT': case 'VIEWPORT': case 'WIPEOUT': break;
+    default: skipped[e.t] = (skipped[e.t] || 0) + 1;
+  }
+}
+function parseDxf(text) {
+  const L = text.split(/\r\n|\n|\r/), n = L.length - 1;
+  const hdr = {}, layers = {}, blocks = {}, ents = [], skipped = {};
+  let i = 0, sec = '', block = null;
+  while (i < n) {
+    const code = parseInt(L[i], 10), val = L[i + 1].trim();
+    if (code !== 0) {
+      if (sec === 'HEADER' && code === 9) { hdr[val] = (L[i + 3] || '').trim(); i += 4; continue; }
+      i += 2; continue;
+    }
+    if (val === 'SECTION') { sec = L[i + 3].trim(); i += 4; continue; }
+    if (val === 'EOF') break;
+    const e = new Ent(val);
+    i += 2;
+    while (i < n) { const c = parseInt(L[i], 10); if (c === 0) break; e.c.push(c); e.v.push(c === 1 || c === 3 ? L[i + 1] : L[i + 1].trim()); i += 2; }
+    if (sec === 'TABLES') {
+      if (val === 'LAYER') { const c = e.n(62, 7), f = e.n(70); layers[e.s(2, '0')] = { color: Math.abs(c) || 7, off: c < 0 || (f & 1) === 1 }; }
+    } else if (sec === 'BLOCKS' || sec === 'ENTITIES') {
+      if (val === 'BLOCK') { block = { bx: e.n(10), by: e.n(20), ents: [] }; blocks[e.s(2, '')] = block; continue; }
+      if (val === 'ENDBLK') { block = null; continue; }
+      if (val === 'POLYLINE') {                               // 舊格式：頂點是後面一串 VERTEX
+        e.verts = [];
+        while (i < n && L[i + 1].trim() === 'VERTEX') {
+          const v = new Ent('VERTEX'); i += 2;
+          while (i < n) { const c = parseInt(L[i], 10); if (c === 0) break; v.c.push(c); v.v.push(L[i + 1]); i += 2; }
+          if (!(v.n(70) & 16)) e.verts.push([v.n(10), v.n(20), v.n(42)]);
+        }
+      }
+      const target = sec === 'ENTITIES' ? ents : block && block.ents;
+      if (target) convert(e, target, skipped);
+    }
+  }
+  if (!ents.length) throw new Error('這個 DXF 的「模型空間」裡沒有東西');
+  return { hdr, layers, blocks, ents, skipped };
+}
+
+/* ───────── 攤平圖塊 ───────── */
+const mul = (m, q) => [m[0] * q[0] + m[2] * q[1], m[1] * q[0] + m[3] * q[1], m[0] * q[2] + m[2] * q[3], m[1] * q[2] + m[3] * q[3], m[0] * q[4] + m[2] * q[5] + m[4], m[1] * q[4] + m[3] * q[5] + m[5]];
+const MIRROR = [-1, 0, 0, 1, 0, 0];
+function bboxOf(pts) {
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (let i = 0; i < pts.length; i += 2) { const x = pts[i], y = pts[i + 1]; if (x < a) a = x; if (x > c) c = x; if (y < b) b = y; if (y > d) d = y; }
+  return [a, b, c, d];
+}
+function textWidth(s) { let w = 0; for (const ch of s) w += /[\u2e80-\uffef]/.test(ch) ? 1 : .68; return w; }
+function textBox(t) {
+  const lines = t.s.split('\n'), W = Math.max(...lines.map(textWidth)) * t.h * t.wf, H = t.h * (1 + (lines.length - 1) * 1.6);
+  const c = Math.cos(t.rot), s = Math.sin(t.rot), u = (.5 - t.hx) * W, v = (.5 - t.vy) * H;
+  t.cx = t.x + u * c - v * s; t.cy = t.y + u * s + v * c; t.W = W; t.H = H;
+  const ex = Math.abs(c) * W / 2 + Math.abs(s) * H / 2, ey = Math.abs(s) * W / 2 + Math.abs(c) * H / 2;
+  t.b = [t.cx - ex, t.cy - ey, t.cx + ex, t.cy + ey];
+}
+function flatten(dxf) {
+  const prims = [], texts = [], used = {};
+  let gid = 0, budget = 3e6;
+  // 圖面座標常常很大，先平移到附近，畫圖才不會抖
+  let ox = 0, oy = 0;
+  const first = dxf.ents.find(e => e.k === 'p') || dxf.ents[0];
+  if (first) { ox = Math.round(first.pts ? first.pts[0] : first.x); oy = Math.round(first.pts ? first.pts[1] : first.y); }
+  const walk = (ents, m, layer, color, g, depth, stack) => {
+    for (const e of ents) {
+      if (--budget < 0) return;
+      const l = e.l === '0' && layer ? layer : e.l, col = e.col === 0 ? color : e.col, M = e.flip ? mul(m, MIRROR) : m;
+      if (e.k === 'i') {
+        const b = dxf.blocks[e.name];
+        if (!b || depth > 14 || stack.includes(e.name)) continue;
+        const c = Math.cos(e.rot), s = Math.sin(e.rot);
+        for (let r = 0; r < Math.min(e.nr, 200); r++) for (let q = 0; q < Math.min(e.nc, 200); q++) {
+          const dx = q * e.dc, dy = r * e.dr;
+          let k = [c * e.sx, s * e.sx, -s * e.sy, c * e.sy, e.x + c * dx - s * dy, e.y + s * dx + c * dy];
+          k = mul(k, [1, 0, 0, 1, -b.bx, -b.by]);
+          walk(b.ents, mul(M, k), l, col === 256 ? (dxf.layers[l] || {}).color || 7 : col, ++gid, depth + 1, stack.concat(e.name));
+        }
+        continue;
+      }
+      used[l] = (used[l] || 0) + 1;
+      if (e.k === 't') {
+        const t = { s: e.s, x: M[0] * e.x + M[2] * e.y + M[4] - ox, y: M[1] * e.x + M[3] * e.y + M[5] - oy, hx: e.hx, vy: e.vy, wf: e.wf, l, col };
+        const c = Math.cos(e.rot), s = Math.sin(e.rot);
+        t.rot = Math.atan2(M[1] * c + M[3] * s, M[0] * c + M[2] * s);
+        t.h = e.h * Math.hypot(-M[0] * s + M[2] * c, -M[1] * s + M[3] * c);
+        if (!(t.h > 0) || !Number.isFinite(t.x + t.y)) continue;
+        textBox(t); texts.push(t);
+        continue;
+      }
+      const p = new Array(e.pts.length);
+      for (let i = 0; i < p.length; i += 2) { const x = e.pts[i], y = e.pts[i + 1]; p[i] = M[0] * x + M[2] * y + M[4] - ox; p[i + 1] = M[1] * x + M[3] * y + M[5] - oy; }
+      prims.push({ pts: p, closed: e.k === 'f' || e.closed, fill: e.k === 'f', round: !!e.round, l, col, g, b: bboxOf(p) });
+    }
+  };
+  walk(dxf.ents, [1, 0, 0, 1, 0, 0], '', 7, 0, 0, []);
+  const layers = {};
+  for (const l in used) layers[l] = Object.assign({ color: 7, off: false }, dxf.layers[l], { count: used[l] });
+  return { prims, texts, layers, ox, oy, skipped: dxf.skipped, insunits: +dxf.hdr.$INSUNITS || 0 };
+}
+function extents(doc) {                                       // 去掉離群的零星圖元，不然「全圖」會縮成一個點
+  const xs = [], ys = [];
+  const add = b => { xs.push(b[0], b[2]); ys.push(b[1], b[3]); };
+  doc.prims.forEach(p => add(p.b)); doc.texts.forEach(t => add(t.b));
+  if (!xs.length) return [0, 0, 1, 1];
+  const range = a => {
+    a.sort((x, y) => x - y);
+    const lo = a[Math.floor(a.length * .005)], hi = a[Math.ceil(a.length * .995) - 1], pad = (hi - lo) * .3;
+    return [Math.max(a[0], lo - pad), Math.min(a[a.length - 1], hi + pad)];
+  };
+  const [x0, x1] = range(xs), [y0, y1] = range(ys);
+  return [x0, y0, Math.max(x1, x0 + 1e-6), Math.max(y1, y0 + 1e-6)];
+}
+function subDoc(doc, r) {                                     // r 用原始座標
+  if (!r) return doc;
+  const q = [r[0] - doc.ox, r[1] - doc.oy, r[2] - doc.ox, r[3] - doc.oy];
+  const inside = b => { const x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2; return x >= q[0] && x <= q[2] && y >= q[1] && y <= q[3]; };
+  return Object.assign({}, doc, { prims: doc.prims.filter(p => inside(p.b)), texts: doc.texts.filter(t => inside(t.b)) });
+}
+
+/* ───────── 線段工具 ───────── */
+function axisLines(prims, eps) {                              // 水平、垂直線合併成長線（表格線、圖框用）
+  const H = new Map(), V = new Map();
+  const add = (m, c, a, b) => { const k = Math.round(c / eps); if (!m.has(k)) m.set(k, []); m.get(k).push([Math.min(a, b), Math.max(a, b), c]); };
+  for (const p of prims) {
+    if (p.fill || p.round) continue;
+    const q = p.pts, n = q.length;
+    for (let i = 0; i < (p.closed ? n : n - 2); i += 2) {
+      const x1 = q[i], y1 = q[i + 1], x2 = q[(i + 2) % n], y2 = q[(i + 3) % n], dx = Math.abs(x2 - x1), dy = Math.abs(y2 - y1);
+      if (dx > eps * 2 && dy < dx * .002 + eps * .1) add(H, (y1 + y2) / 2, x1, x2);
+      else if (dy > eps * 2 && dx < dy * .002 + eps * .1) add(V, (x1 + x2) / 2, y1, y2);
+    }
+  }
+  const merge = m => {
+    const out = [];
+    for (const seg of m.values()) {
+      seg.sort((a, b) => a[0] - b[0]);
+      let cur = null;
+      for (const s of seg) { if (cur && s[0] <= cur.b + eps * 2) cur.b = Math.max(cur.b, s[1]); else out.push(cur = { c: s[2], a: s[0], b: s[1] }); }
+    }
+    return out.sort((a, b) => a.c - b.c);
+  };
+  return { H: merge(H), V: merge(V) };
+}
+function findFrames(doc) {                                    // 一個檔案放好幾張圖：找並排的圖框
+  const [x0, y0, x1, y1] = extents(doc), A = (x1 - x0) * (y1 - y0), eps = Math.max(x1 - x0, y1 - y0) / 5000;
+  const rects = [], { H, V } = axisLines(doc.prims, eps);
+  const minW = (x1 - x0) * .08, minH = (y1 - y0) * .08, h = H.filter(l => l.b - l.a > minW), v = V.filter(l => l.b - l.a > minH), t = eps * 4;
+  if (h.length > 400 || v.length > 400) return [];
+  for (const L of v) for (const B of h) {
+    if (Math.abs(B.a - L.c) > t || Math.abs(L.a - B.c) > t) continue;
+    for (const T of h) {
+      if (T.c - B.c < minH || Math.abs(T.a - L.c) > t || Math.abs(T.b - B.b) > t || Math.abs(L.b - T.c) > t) continue;
+      if (v.some(R => Math.abs(R.c - B.b) <= t && Math.abs(R.a - B.c) <= t && Math.abs(R.b - T.c) <= t)) rects.push([L.c, B.c, B.b, T.c]);
+    }
+  }
+  const area = r => (r[2] - r[0]) * (r[3] - r[1]);
+  const good = rects.filter(r => { const q = (r[2] - r[0]) / (r[3] - r[1]); return area(r) > A * .03 && q > .55 && q < 2.4; }).sort((a, b) => area(b) - area(a));
+  const keep = [];
+  for (const r of good) if (!keep.some(k => Math.min(r[2], k[2]) - Math.max(r[0], k[0]) > t && Math.min(r[3], k[3]) - Math.max(r[1], k[1]) > t)) keep.push(r);
+  const big = keep.filter(r => area(r) > area(keep[0]) * .3 && doc.prims.filter(p => p.b[0] >= r[0] - t && p.b[2] <= r[2] + t && p.b[1] >= r[1] - t && p.b[3] <= r[3] + t).length > 5);
+  return big.length >= 2 ? big.sort((a, b) => Math.abs(b[3] - a[3]) > (a[3] - a[1]) * .5 ? b[3] - a[3] : a[0] - b[0]).map(r => [r[0] + doc.ox - t, r[1] + doc.oy - t, r[2] + doc.ox + t, r[3] + doc.oy + t]) : [];
+}
+const RE_SHEET = /(平面圖|配筋圖|配筋表|柱表|樑表|梁表|詳圖|大樣|門窗表|門窗圖|立面圖|剖面圖|系統圖|昇位圖|標準圖)/;
+function sheetTitle(doc) {
+  const list = doc.texts.filter(t => RE_SHEET.test(norm(t.s)) && t.s.length < 60), top = Math.max(...list.map(t => t.h));
+  let best = null;                                            // 字最大的當圖名；一樣大就選涵蓋樓層最多的（屋突層常有好幾張小圖）
+  for (const t of list) if (t.h > top * .95) { const n = parseFloors(t.s).length; if (!best || n > best.n) best = { s: t.s, n }; }
+  return best ? norm(best.s).replace(/\s+/g, ' ') : '';
+}
+// 結構圖畫的是「樓板和它下面的梁」，平面圖畫的是「當層」：套圖要靠這個分清楚腳下和頭頂
+const guessKind = s => /結構|[樑梁]|放樣/.test(s) ? 'struct' : /水電|消防|給水|排水|污水|雨水|電氣|弱電|插座|照明|燈具|空調|排煙|通風|撒水|泡沫|火警|瓦斯|套管/.test(s) ? 'mep' : 'arch';
+const usable = (cats, kind) => cats.filter(c => !(c.mode === 'parallel' && kind && kind !== 'struct') && !(c.mode === 'group' && kind === 'struct'));
+function guessDrawing(doc, fileName) {
+  const base = fileName.replace(/\.[^.]+$/, ''), title = sheetTitle(doc), both = title + ' ' + base;
+  const fl = parseFloors(title), detail = /(配筋|詳圖|大樣|柱表|梁表|樑表|門窗表|門窗圖|標準圖)/, isPlan = /平面|標準層|放樣/;
+  const floors = fl.length ? fl : parseFloors(base), type = isPlan.test(title) ? 'plan' : detail.test(title) || detail.test(base) || !(floors.length || isPlan.test(base)) ? 'detail' : 'plan';
+  return { title: title || base, type, kind: guessKind(title || base), floors, bldg: parseBldg(title) || parseBldg(base), rev: parseRev(base) || parseRev(both) };
+}
+
+/* ───────── 認構件 ───────── */
+const UNITS = { cm: 1, mm: 10, m: .01 };                      // 1 公分 = 幾個圖面單位
+const distBox = (b, x, y) => Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - y, 0, y - b[3]));
+function straightSegs(prims, minLen) {
+  const out = [];
+  for (const p of prims) {
+    if (p.fill || p.round) continue;
+    const q = p.pts, n = q.length;
+    for (let i = 0; i < (p.closed ? n : n - 2); i += 2) {
+      const x1 = q[i], y1 = q[i + 1], x2 = q[(i + 2) % n], y2 = q[(i + 3) % n], len = Math.hypot(x2 - x1, y2 - y1);
+      if (len > minLen) out.push({ x1, y1, x2, y2, dx: (x2 - x1) / len, dy: (y2 - y1) / len, l: p.l });
+    }
+  }
+  return out;
+}
+function mergeIv(iv, gap) {
+  iv.sort((a, b) => a[0] - b[0]);
+  const out = [];
+  for (const [a, b] of iv) { const c = out[out.length - 1]; if (c && a <= c[1] + gap) c[1] = Math.max(c[1], b); else out.push([a, b]); }
+  return out;
+}
+/* 在編號旁邊找一對平行線當梁 */
+function findBeam(lb, segs, u, cols) {
+  const wants = lb.w ? (lb.w > 200 ? lb.w / 10 : lb.w) * u : 0;
+  for (const rot of [lb.rot, lb.rot + Math.PI / 2]) {
+    const dx = Math.cos(rot), dy = Math.sin(rot), t0 = lb.cx * dx + lb.cy * dy, s0 = -lb.cx * dy + lb.cy * dx;
+    const reach = Math.max(200 * u, lb.h * 4), ext = 40 * u, cand = [];
+    for (const g of segs) {
+      if (Math.abs(g.dx * dy - g.dy * dx) > .035) continue;
+      const s = (-(g.x1 + g.x2) * dy + (g.y1 + g.y2) * dx) / 2;
+      if (Math.abs(s - s0) > reach) continue;
+      const a = g.x1 * dx + g.y1 * dy, b = g.x2 * dx + g.y2 * dy;
+      cand.push({ s, a: Math.min(a, b), b: Math.max(a, b), l: g.l });
+    }
+    const near = cand.filter(c => c.a - ext <= t0 && c.b + ext >= t0);
+    let best = null;
+    for (let i = 0; i < near.length; i++) for (let j = 0; j < near.length; j++) {
+      const w = near[j].s - near[i].s;
+      if (w < 10 * u || w > 250 * u) continue;
+      if (wants && Math.abs(w - wants) > Math.max(1.5 * u, wants * .04)) continue;
+      const score = Math.abs((near[i].s + near[j].s) / 2 - s0) + (wants ? 0 : w * .25);
+      if (!best || score < best.score) best = { score, s1: near[i].s, s2: near[j].s, layers: [near[i].l, near[j].l] };
+    }
+    if (!best) continue;
+    const tol = 1.2 * u, cover = cand.filter(c => Math.abs(c.s - best.s1) < tol || Math.abs(c.s - best.s2) < tol).map(c => [c.a, c.b]);
+    const iv = mergeIv(cover, /^G/.test(lb.label) ? 80 * u : 3 * u);
+    let [lo, hi] = iv.reduce((m, q) => { const d = Math.max(q[0] - t0, t0 - q[1], 0); return !m || d < m[2] ? [q[0], q[1], d] : m; }, null);
+    for (const c of cols || []) {                             // 梁到柱邊為止
+      const ps = [[c[0], c[1]], [c[2], c[1]], [c[2], c[3]], [c[0], c[3]]];
+      const ts = ps.map(p => p[0] * dx + p[1] * dy), ss = ps.map(p => -p[0] * dy + p[1] * dx);
+      if (Math.min(...ss) > best.s2 - tol || Math.max(...ss) < best.s1 + tol) continue;
+      const c0 = Math.min(...ts), c1 = Math.max(...ts), mid = (c0 + c1) / 2;
+      if (mid < t0 && c1 > lo) lo = c1; else if (mid > t0 && c0 < hi) hi = c0;
+    }
+    if (hi - lo < 20 * u) continue;
+    const P = (t, s) => [t * dx - s * dy, t * dy + s * dx];
+    return { poly: [P(lo, best.s1), P(hi, best.s1), P(hi, best.s2), P(lo, best.s2)], guess: !wants, layers: best.layers };
+  }
+  return null;
+}
+function closedShapes(prims) {                                // 封閉外框：封閉折線、實心填滿、或四條線圍成
+  const out = [], loose = [];
+  for (const p of prims) {
+    const n = p.pts.length, shut = p.closed || (n >= 8 && Math.hypot(p.pts[0] - p.pts[n - 2], p.pts[1] - p.pts[n - 1]) < (p.b[2] - p.b[0] + p.b[3] - p.b[1]) * .002);
+    if (shut && n >= 6) out.push({ b: p.b, l: p.l }); else if (n === 4) loose.push(p);
+  }
+  if (loose.length && loose.length < 60000) {
+    const size = loose.map(p => Math.hypot(p.pts[2] - p.pts[0], p.pts[3] - p.pts[1])).sort((a, b) => a - b), eps = Math.max(size[size.length >> 1] * .01, 1e-6);
+    const id = new Map(), par = [], deg = [];
+    const node = (x, y) => { const k = Math.round(x / eps) + ',' + Math.round(y / eps); if (!id.has(k)) { id.set(k, par.length); par.push(par.length); deg.push(0); } return id.get(k); };
+    const root = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
+    const es = loose.map(p => { const a = node(p.pts[0], p.pts[1]), b = node(p.pts[2], p.pts[3]); deg[a]++; deg[b]++; par[root(a)] = root(b); return [a, p]; });
+    const grp = new Map();
+    for (const [a, p] of es) { const r = root(a); if (!grp.has(r)) grp.set(r, []); grp.get(r).push(p); }
+    const bad = new Set(); deg.forEach((d, i) => { if (d !== 2) bad.add(root(i)); });
+    for (const [r, ps] of grp) if (!bad.has(r) && ps.length >= 3 && ps.length <= 24) out.push({ b: ps.reduce((m, p) => [Math.min(m[0], p.b[0]), Math.min(m[1], p.b[1]), Math.max(m[2], p.b[2]), Math.max(m[3], p.b[3])], [Infinity, Infinity, -Infinity, -Infinity]), l: ps[0].l });
+  }
+  const seen = new Map();                                     // 外框＋填滿疊在一起的只留最大的
+  for (const s of out) {
+    const w = s.b[2] - s.b[0], h = s.b[3] - s.b[1];
+    if (!(w > 0 && h > 0) || w / h > 12 || h / w > 12) continue;
+    const q = Math.max(w, h) * .6, k = Math.round((s.b[0] + s.b[2]) / 2 / q) + ',' + Math.round((s.b[1] + s.b[3]) / 2 / q), o = seen.get(k);
+    if (!o || (o.b[2] - o.b[0]) * (o.b[3] - o.b[1]) < w * h) seen.set(k, s);
+  }
+  return [...seen.values()];
+}
+function lineGroups(prims, maxSize) {                         // 門窗：同圖塊、或端點相連的當一組
+  const par = prims.map((_, i) => i), root = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
+  const byG = new Map(), ends = new Map(), eps = maxSize / 800;
+  prims.forEach((p, i) => {
+    if (p.g) { if (byG.has(p.g)) par[root(i)] = root(byG.get(p.g)); else byG.set(p.g, i); }
+    const q = p.pts, n = q.length;
+    for (let j = 0; j < n; j += (p.closed || n <= 16 ? 2 : n - 2)) {
+      for (const ex of [0, 1]) for (const ey of [0, 1]) {
+        const k = Math.floor(q[j] / eps + ex * .5) + ',' + Math.floor(q[j + 1] / eps + ey * .5) + ',' + ex + ey;
+        if (ends.has(k)) par[root(i)] = root(ends.get(k)); else ends.set(k, i);
+      }
+    }
+  });
+  const m = new Map();
+  prims.forEach((p, i) => { const r = root(i), b = m.get(r); m.set(r, b ? [Math.min(b[0], p.b[0]), Math.min(b[1], p.b[1]), Math.max(b[2], p.b[2]), Math.max(b[3], p.b[3])] : p.b.slice()); });
+  // 線段只是搭在別的線上（沒共用端點）時，用範圍重疊補合併
+  let bs = [...m.values()].filter(b => Math.max(b[2] - b[0], b[3] - b[1]) <= maxSize);
+  for (let again = true, k = 0; again && k < 4; k++) {
+    again = false;
+    const out = [];
+    for (const b of bs) {
+      const o = out.find(c => b[0] <= c[2] + eps && b[2] >= c[0] - eps && b[1] <= c[3] + eps && b[3] >= c[1] - eps && Math.max(Math.max(b[2], c[2]) - Math.min(b[0], c[0]), Math.max(b[3], c[3]) - Math.min(b[1], c[1])) <= maxSize);
+      if (o) { o[0] = Math.min(o[0], b[0]); o[1] = Math.min(o[1], b[1]); o[2] = Math.max(o[2], b[2]); o[3] = Math.max(o[3], b[3]); again = true; } else out.push(b.slice());
+    }
+    bs = out;
+  }
+  return bs;
+}
+function readLabels(texts, cc) {
+  const sizes = texts.filter(t => RE_SIZE.test(norm(t.s)));
+  const out = [];
+  for (const t of texts) {
+    const p = parseLabel(t.s, cc);
+    if (!p) continue;
+    const lb = Object.assign(p, { cx: t.cx, cy: t.cy, h: t.h, H: t.H, W: t.W, rot: t.rot, l: t.l, tb: t.b });
+    if (!lb.w) {                                              // 尺寸寫在另一個文字
+      let best = null;
+      for (const z of sizes) { const d = Math.hypot(z.cx - t.cx, z.cy - t.cy); if (d < t.h * 4.5 && Math.abs(Math.sin(z.rot - t.rot)) < .1 && (!best || d < best[1])) best = [z, d]; }
+      if (best) { const m = RE_SIZE.exec(norm(best[0].s)); lb.w = +m[1]; }
+    }
+    out.push(lb);
+  }
+  return out;
+}
+const median = a => a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0;
+function inferUnit(doc, labels, segs, shapes) {                // 編號字高最可靠：印出來約 2~4mm，乘上比例後公分約 10~70、公釐約 100~700
+  const h = median(labels.map(l => l.h)) || median(doc.texts.map(t => t.h)), ins = { 4: 'mm', 5: 'cm', 6: 'm' }[doc.insunits];
+  if (h > 60 && h < 130 && ins) return ins;
+  return h >= 90 ? 'mm' : h >= 1 ? 'cm' : 'm';
+}
+function assign(labels, boxes, max) {                         // 一個編號配一個外框，近的先配
+  const pairs = [];
+  labels.forEach((l, i) => boxes.forEach((b, j) => { const d = distBox(b, l.cx, l.cy); if (d < max) pairs.push([d, i, j]); }));
+  pairs.sort((a, b) => a[0] - b[0]);
+  const L = new Map(), B = new Set();
+  for (const [, i, j] of pairs) if (!L.has(i) && !B.has(j)) { L.set(i, j); B.add(j); }
+  return { L, B };
+}
+/* 猜哪些圖層是柱、梁、門窗：看圖層裡實際畫了什麼，名字只當參考 */
+function guessLayers(doc, cats, kind) {
+  const all = cats; cats = usable(cats, kind);
+  const cc = compileCats(cats), labels = readLabels(doc.texts, cc), res = {};
+  const lines = doc.prims, hint = { outline: /柱|COL/i, parallel: /梁|樑|BEAM|GIRD/i, group: /門|窗|DOOR|WIN|OPEN/i };
+  const shapes = closedShapes(lines), segsAll = straightSegs(lines, 0);
+  const unit = inferUnit(doc, labels, segsAll, shapes), u = UNITS[unit];
+  const shapeU = shapes.filter(s => { const w = Math.min(s.b[2] - s.b[0], s.b[3] - s.b[1]), h = Math.max(s.b[2] - s.b[0], s.b[3] - s.b[1]); return w >= 15 * u && h <= 400 * u; });
+  const top = (votes, total, mode) => {
+    for (const l in doc.layers) if (hint[mode] && hint[mode].test(l) && !/字|TEXT|TXT|DIM|編號|標註|尺寸|表/i.test(l)) votes[l] = (votes[l] || 0) + total * .5 + .5;
+    const mx = Math.max(0, ...Object.values(votes));
+    return Object.entries(votes).filter(([, v]) => v >= Math.max(mx * .3, total * .12, .5)).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  };
+  for (const c of cats) {
+    const ls = labels.filter(l => l.cat === c.id), v = {};
+    if (!ls.length || c.mode === 'ring') {                     // 建築圖常常畫了柱卻沒寫編號：只能靠圖層名稱，套圖要用
+      res[c.id] = c.mode === 'outline' ? [...new Set(shapeU.map(s => s.l))].filter(l => hint.outline.test(l) && !/字|TEXT|DIM|編號/i.test(l)) : [];
+      continue;
+    }
+    if (c.mode === 'outline') {
+      for (const l of ls) { let b = null; for (const s of shapeU) { const d = distBox(s.b, l.cx, l.cy); if (d < 150 * u && (!b || d < b[0])) b = [d, s.l]; } if (b) v[b[1]] = (v[b[1]] || 0) + 1; }
+    } else if (c.mode === 'parallel') {
+      const segs = segsAll.filter(s => Math.hypot(s.x2 - s.x1, s.y2 - s.y1) > 20 * u);
+      const some = ls.filter(l => l.w).slice(0, 60).concat(ls.filter(l => !l.w).slice(0, 30));
+      for (const l of some) { const b = findBeam(l, segs, u); if (b) for (const q of new Set(b.layers)) v[q] = (v[q] || 0) + (l.w ? 1 : .5); }
+    } else {
+      const named = Object.keys(doc.layers).some(l => hint.group.test(l));
+      if (!named) for (const l of ls) for (const p of lines) if (!p.closed && p.pts.length > 6 && distBox(p.b, l.cx, l.cy) < 80 * u) v[p.l] = (v[p.l] || 0) + 1;
+    }
+    res[c.id] = top(v, ls.length, c.mode);
+  }
+  for (const c of all) res[c.id] = res[c.id] || [];
+  return { layers: res, unit };
+}
+/* ───────── 套圖：用柱位把 B 圖對到 A 圖 ───────── */
+const mPt = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+const mScale = m => Math.hypot(m[0], m[1]);
+const mInv = m => { const D = m[0] * m[3] - m[1] * m[2]; return [m[3] / D, -m[1] / D, -m[2] / D, m[0] / D, (m[2] * m[5] - m[3] * m[4]) / D, (m[1] * m[4] - m[0] * m[5]) / D]; };
+function mainDir(prims) {                                     // 圖面主要方向（0~90 度），用來對付整張轉斜的圖
+  const h = new Float64Array(900), Q = Math.PI / 2;
+  for (const s of straightSegs(prims.length > 40000 ? prims.slice(0, 40000) : prims, 0)) { const a = ((Math.atan2(s.dy, s.dx) % Q) + Q) % Q; h[Math.round(a / Q * 900) % 900] += Math.hypot(s.x2 - s.x1, s.y2 - s.y1); }
+  let b = 0; h.forEach((v, i) => { if (v > h[b]) b = i; });
+  let w = 0, t = 0; for (let i = -2; i <= 2; i++) { const v = h[(b + i + 900) % 900]; w += v; t += v * i; }
+  return w ? (b + t / w) / 900 * Q : 0;
+}
+function matchCols(P, Q, m, max) {                            // 一對一配最近的柱
+  const pairs = [];
+  Q.forEach((q, j) => { const [x, y] = mPt(m, q.x, q.y); P.forEach((p, i) => { const d = Math.hypot(p.x - x, p.y - y); if (d <= max) pairs.push([d, i, j, p.x - x, p.y - y]); }); });
+  pairs.sort((a, b) => a[0] - b[0]);
+  const I = new Set(), J = new Set();
+  return pairs.filter(([, i, j]) => !I.has(i) && !J.has(j) && I.add(i) && J.add(j));
+}
+function autoAlign(A, B) {                                    // A、B 是 recognize 的結果；回傳 B→A 的轉換
+  const P = A.cols, Q = B.cols, k = A.u / B.u;
+  if (P.length < 3 || Q.length < 3) return null;
+  let th = A.dir - B.dir;
+  if (Math.abs(Math.sin(2 * th)) < .003) th = 0;
+  const bin = 8 * A.u, cand = [];
+  for (let r = 0; r < 4; r++) {
+    const a = th + r * Math.PI / 2, c = k * (th ? Math.cos(a) : [1, 0, -1, 0][r]), s = k * (th ? Math.sin(a) : [0, 1, 0, -1][r]), votes = new Map();
+    for (const q of Q) for (const p of P) {
+      const w = p.label && q.label ? (p.label === q.label ? 2 : 0) : 1;
+      if (!w) continue;
+      const tx = (p.x - c * q.x + s * q.y) / bin, ty = (p.y - s * q.x - c * q.y) / bin;
+      for (const o of [0, .5]) { const key = Math.floor(tx + o) + ',' + Math.floor(ty + o) + ',' + o; votes.set(key, (votes.get(key) || 0) + w); }
+    }
+    for (const [key] of [...votes].sort((x, y) => y[1] - x[1]).slice(0, 6)) {
+      const [i, j, o] = key.split(',').map(Number);
+      let m = [c, s, -s, c, (i + .5 - o) * bin, (j + .5 - o) * bin], hit = [];
+      for (const max of [25, 15, 15]) {
+        hit = matchCols(P, Q, m, max * A.u);
+        if (!hit.length) break;
+        if (th && hit.length > 2) m = fitPairs(hit.map(h => [Q[h[2]], P[h[1]]]), k);
+        else m = [c, s, -s, c, m[4] + median(hit.map(h => h[3])), m[5] + median(hit.map(h => h[4]))];   // 中位數：個別偏掉的柱不會把整張圖拉歪
+      }
+      const same = hit.filter(h => P[h[1]].label && P[h[1]].label === Q[h[2]].label).length;
+      cand.push({ m, r, hits: hit.length, score: hit.length + same * .5 });
+    }
+  }
+  const best = Math.max(...cand.map(c => c.score)), need = Math.min(P.length, Q.length);
+  const top = cand.filter(c => c.score >= best * .97).sort((x, y) => x.r - y.r || y.score - x.score)[0];
+  if (!top || top.hits < 3 || top.hits < need * .5) return null;
+  const far = c => { const a = mPt(c.m, Q[0].x, Q[0].y), b = mPt(top.m, Q[0].x, Q[0].y); return c.r !== top.r || Math.hypot(a[0] - b[0], a[1] - b[1]) > 60 * A.u; };
+  return { m: top.m, hits: top.hits, need, unsure: cand.some(c => far(c) && c.score >= best * .9) };
+}
+function fitPairs(ps, k) {                                    // 最小平方求旋轉與位移，比例固定用單位換算
+  const n = ps.length, a = [0, 0], b = [0, 0];
+  for (const [q, p] of ps) { a[0] += q.x / n; a[1] += q.y / n; b[0] += p.x / n; b[1] += p.y / n; }
+  let C = 0, S = 0;
+  for (const [q, p] of ps) { const x = q.x - a[0], y = q.y - a[1], X = p.x - b[0], Y = p.y - b[1]; C += x * X + y * Y; S += x * Y - y * X; }
+  const t = Math.atan2(S, C), c = k * Math.cos(t), s = k * Math.sin(t);
+  return [c, s, -s, c, b[0] - c * a[0] + s * a[1], b[1] - s * a[0] - c * a[1]];
+}
+function twoPoint(q, p, k) {                                  // 手動：兩張圖各點同樣的兩個點
+  const L = a => Math.hypot(a[1][0] - a[0][0], a[1][1] - a[0][1]), A = a => Math.atan2(a[1][1] - a[0][1], a[1][0] - a[0][0]);
+  const err = L(p) / L(q) / k - 1;
+  let t = A(p) - A(q); const r = Math.round(t / (Math.PI / 2)) * Math.PI / 2; if (Math.abs(t - r) < .02) t = r;
+  const c = k * Math.cos(t), s = k * Math.sin(t), mx = (q[0][0] + q[1][0]) / 2, my = (q[0][1] + q[1][1]) / 2;
+  return { m: [c, s, -s, c, (p[0][0] + p[1][0]) / 2 - c * mx + s * my, (p[0][1] + p[1][1]) / 2 - s * mx - c * my], err };
+}
+function compareCols(A, B, m, tolCm = 2) {                    // 套好之後逐根比：偏多少、大小差多少、哪邊少了
+  const u = A.u, hit = matchCols(A.cols, B.cols, m, 100 * u), out = [], k = mScale(m), turn = Math.abs(m[1]) > Math.abs(m[0]);
+  for (const [, i, j, dx, dy] of hit) {
+    const p = A.cols[i], q = B.cols[j], w = (turn ? q.h : q.w) * k, h = (turn ? q.w : q.h) * k, d = Math.hypot(dx, dy) / u, dw = (w - p.w) / u, dh = (h - p.h) / u;
+    if (d > tolCm || Math.abs(dw) > tolCm || Math.abs(dh) > tolCm) out.push({ kind: d > tolCm ? 'move' : 'size', label: p.label || q.label, x: p.x, y: p.y, dx: -dx / u, dy: -dy / u, d, a: [p.w / u, p.h / u], b: [w / u, h / u] });
+  }
+  const I = new Set(hit.map(h => h[1])), J = new Set(hit.map(h => h[2]));
+  const inZone = (x, y) => hit.some(h => Math.hypot(A.cols[h[1]].x - x, A.cols[h[1]].y - y) < 1200 * u);   // 離建築物 12 公尺以上的是旁邊的小圖、圖例，不算
+  A.cols.forEach((p, i) => { if (!I.has(i) && !p.stray && inZone(p.x, p.y)) out.push({ kind: 'onlyA', label: p.label, x: p.x, y: p.y }); });
+  B.cols.forEach((q, j) => { if (!J.has(j) && !q.stray) { const [x, y] = mPt(m, q.x, q.y); if (inZone(x, y)) out.push({ kind: 'onlyB', label: q.label, x, y }); } });
+  return { matched: hit.length, diffs: out.sort((a, b) => (b.d || 0) - (a.d || 0)) };
+}
+function recognize(doc, cats, unitOpt, kind) {
+  cats = usable(cats, kind);
+  const cc = compileCats(cats), labels = readLabels(doc.texts, cc), report = { cats: {}, orphans: [] }, members = [];
+  const on = c => { const set = new Set(c.layers); return doc.prims.filter(p => set.has(p.l)); };
+  const colCats = cats.filter(c => c.mode === 'outline'), beamCats = cats.filter(c => c.mode === 'parallel');
+  let shapes = [];
+  for (const c of colCats) shapes.push(...closedShapes(on(c)).map(s => Object.assign(s, { cat: c.id })));
+  const beamPrims = beamCats.flatMap(on);
+  const unit = UNITS[unitOpt] ? unitOpt : inferUnit(doc, labels, straightSegs(beamPrims, 0), shapes), u = UNITS[unit];
+  shapes = shapes.filter(s => { const w = s.b[2] - s.b[0], h = s.b[3] - s.b[1]; return Math.min(w, h) >= 12 * u && Math.max(w, h) <= 500 * u; });
+  const rectOf = b => [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]];
+  const make = (lb, poly, guess) => {
+    members.push({ cat: lb.cat, label: lb.label, ax: lb.cx + doc.ox, ay: lb.cy + doc.oy, tb: lb.tb, poly, guess: !!guess,
+      ring: poly ? null : { x: lb.cx, y: lb.cy, r: Math.max(lb.W, lb.H) * .75 } });
+  };
+  for (const c of cats) {
+    const ls = labels.filter(l => l.cat === c.id), start = members.length;
+    if (c.mode === 'outline' || c.mode === 'group') {
+      const boxes = c.mode === 'outline' ? shapes.filter(s => s.cat === c.id).map(s => s.b)
+        : lineGroups(on(c), 900 * u).filter(b => Math.max(b[2] - b[0], b[3] - b[1]) >= 35 * u);
+      const { L, B } = assign(ls, boxes, Math.max(150 * u, 0));
+      ls.forEach((l, i) => make(l, L.has(i) ? rectOf(boxes[L.get(i)]) : null));
+      boxes.forEach((b, j) => { if (!B.has(j)) report.orphans.push({ cat: c.id, x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, b }); });
+    } else if (c.mode === 'parallel') {
+      const segs = straightSegs(on(c), 8 * u), cols = shapes.map(s => s.b);
+      for (const l of ls) { const b = c.layers.length ? findBeam(l, segs, u, cols) : null; make(l, b && b.poly, b && b.guess); }
+    } else ls.forEach(l => make(l, null));
+    const mine = members.slice(start);
+    report.cats[c.id] = { total: mine.length, shaped: mine.filter(m => m.poly).length, guess: mine.filter(m => m.guess).length, rings: mine.filter(m => !m.poly).map(m => m.label) };
+  }
+  const colIds = new Set(colCats.map(c => c.id)), cs = members.filter(m => colIds.has(m.cat));
+  for (const m of members) {
+    const p = center(m);
+    let b = null;
+    for (const c of cs) { if (c === m) continue; const q = center(c), d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (!b || d < b[0]) b = [d, c.label]; }
+    m.near = colIds.has(m.cat) ? m.label : b ? b[1] : '';
+  }
+  const col = (b, label) => ({ x: (b[0] + b[2]) / 2 + doc.ox, y: (b[1] + b[3]) / 2 + doc.oy, w: b[2] - b[0], h: b[3] - b[1], label });
+  const cols = cs.filter(m => m.poly).map(m => col(bboxOf(m.poly.flat()), m.label)).concat(report.orphans.filter(o => colIds.has(o.cat)).map(o => col(o.b, '')));
+  if (cols.filter(c => c.label).length >= 3) cols.forEach(c => { c.stray = !c.label; });   // 這張圖的柱都有編號，沒編號的框多半不是柱
+  return { members, unit, u, report, cols, dir: mainDir(doc.prims) };
+}
+const center = m => m.poly ? [(m.poly[0][0] + m.poly[2][0]) / 2, (m.poly[0][1] + m.poly[2][1]) / 2] : [m.ring.x, m.ring.y];
+function inPoly(poly, x, y) {
+  let r = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[i], [c, d] = poly[j]; if ((b > y) !== (d > y) && x < (c - a) * (y - b) / (d - b) + a) r = !r; }
+  return r;
+}
+function segDist(x, y, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], q = dx * dx + dy * dy, t = q ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / q)) : 0;
+  return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
+}
+function pick(members, x, y, tol) {                           // 回傳所有疊在一起的，給使用者選
+  const inside = [], near = [];
+  for (const m of members) {
+    const onText = m.tb && x >= m.tb[0] && x <= m.tb[2] && y >= m.tb[1] && y <= m.tb[3];
+    const d = m.poly ? (inPoly(m.poly, x, y) ? 0 : Math.min(...m.poly.map((p, i) => segDist(x, y, p, m.poly[(i + 1) % m.poly.length])))) : Math.max(0, Math.hypot(x - m.ring.x, y - m.ring.y) - m.ring.r);
+    if (d === 0 || onText) inside.push(m); else if (d <= tol) near.push([d, m]);
+  }
+  if (inside.length) return inside;
+  near.sort((a, b) => a[0] - b[0]);
+  return near.filter(n => n[0] < near[0][0] + tol * .25).map(n => n[1]);
+}
+
+/* ───────── 配詳圖 ───────── */
+function detailIndex(doc, cats, sheetFloors) {
+  const cc = compileCats(cats), out = [], ex = extents(doc), diag = Math.max(ex[2] - ex[0], ex[3] - ex[1]), eps = diag / 8000;
+  const { H, V } = axisLines(doc.prims, eps), T = doc.texts;
+  const inTable = new Set();
+  // 1) 配筋表：一排編號 × 一欄樓層
+  const heads = [], fls = [];
+  const colIds = new Set(cats.filter(c => c.mode === 'outline').map(c => c.id)), colT = [];
+  T.forEach(t => { const l = parseLabelList(t.s, cc); if (l && colIds.has(l[0].cat)) colT.push(t); });
+  const hh = median(colT.map(t => t.h)), xs = [...new Set(colT.map(t => Math.round(t.cx)))].sort((a, b) => a - b);
+  let pitch = hh * 10; for (let k = 1; k < xs.length; k++) if (xs[k] - xs[k - 1] > hh * 3) pitch = Math.min(pitch, xs[k] - xs[k - 1]);
+  // 柱配筋表的樓層欄常常只寫「6」「B4」：不在任何柱號底下、字和柱號一樣大，就當成樓層
+  const bareFloor = t => colT.length && t.h >= hh * .95 && t.h <= hh * 2 && /^(B|R)?\d{1,2}$/.test(norm(t.s)) && colT.some(c => c.cx > t.cx && c.cy > t.cy) && xs.every(x => Math.abs(x - t.cx) > pitch * .42) ? parseFloors(norm(t.s) + 'F') : null;
+  T.forEach((t, i) => {
+    const bare = bareFloor(t), f = floorCell(t.s) || bare;
+    if (f && f.length) { fls.push({ t, f }); if (bare) return; }
+    const l = parseLabelList(t.s, cc); if (l) heads.push({ t, i, l });
+  });
+  const around = (lines, at, c, need) => {                    // 在 at 位置，c 的左右（上下）最近的線
+    let lo = null, hi = null;
+    for (const s of lines) { if (s.a > at + eps || s.b < at - eps || (need != null && (s.a > need + eps || s.b < need - eps))) continue; if (s.c < c && (!lo || s.c > lo.c)) lo = s; if (s.c > c && (!hi || s.c < hi.c)) hi = s; }
+    return lo && hi ? [lo.c, hi.c] : null;
+  };
+  if (fls.length) for (const h of heads) {
+    const { cx, cy } = h.t;
+    let hit = false;
+    for (const across of [true, false]) {                     // across：編號在上、樓層在左；反過來也支援
+      const colR = across ? around(V, cy, cx) : around(H, cx, cy);
+      if (!colR) continue;
+      const stop = heads.filter(o => o !== h && (across ? Math.abs(o.t.cx - cx) < (colR[1] - colR[0]) / 2 && o.t.cy < cy - h.t.h : Math.abs(o.t.cy - cy) < (colR[1] - colR[0]) / 2 && o.t.cx > cx + h.t.h)).map(o => across ? o.t.cy : o.t.cx);
+      const lim = stop.length ? (across ? Math.max(...stop) : Math.min(...stop)) : (across ? -Infinity : Infinity);
+      const cells = new Map();
+      let mine = fls.filter(({ t: p }) => across ? p.cx < colR[0] && p.cy < cy && p.cy > lim : p.cy > colR[1] && p.cx > cx && p.cx < lim);
+      const gapOf = p => across ? colR[0] - p.cx : p.cy - colR[1], g0 = Math.min(...mine.map(f => gapOf(f.t)));
+      mine = mine.filter(f => gapOf(f.t) <= g0 + f.t.h * 5);    // 一張圖並排好幾個表時，只看離自己最近的那一欄樓層
+      for (const f of mine) {
+        const p = f.t;
+        const r = across ? around(H, p.cx, p.cy, cx) : around(V, p.cy, p.cx, cy);
+        if (!r) continue;
+        const k = r.map(v => Math.round(v / eps / 4)).join(), o = cells.get(k), gap = across ? colR[0] - p.cx : p.cy - colR[1];
+        if (!o || gap < o.gap - p.h) cells.set(k, { r, gap, f: new Set(f.f) }); else if (Math.abs(gap - o.gap) <= p.h * 2) f.f.forEach(x => o.f.add(x));
+      }
+      for (const { r, f } of cells.values()) {
+        const box = across ? [colR[0], r[0], colR[1], r[1]] : [r[0], colR[0], r[1], colR[1]];
+        let floors = [...f].sort((a, b) => floorOrd(a) - floorOrd(b));
+        if (floors.length === 2) floors = parseFloors(floors[0] + '~' + floors[1]);   // 同一格上下寫兩個樓層＝範圍
+        for (const l of h.l) out.push({ cat: l.cat, label: l.label, floors, from: 'table', box, rank: 1e6 });
+        hit = true;
+      }
+      if (hit) break;
+    }
+    if (hit || (colT.length > 1 && fls.length > 1 && colIds.has(h.l[0].cat))) inTable.add(h.i);   // 表格裡的柱號不是圖名，配不到就老實說找不到
+  }
+  // 2) 圖名旁邊的詳圖
+  const titles = [];
+  T.forEach((t, i) => { if (inTable.has(i)) return; const p = parseTitle(t.s, cc); if (p) titles.push(Object.assign(p, { t })); });
+  const rowOf = (a, b) => a === b || (Math.abs(a.t.cx - b.t.cx) < Math.max(a.t.W, b.t.W) && Math.abs(a.t.cy - b.t.cy) < Math.max(a.t.h, b.t.h) * 2.6) || (   // 同一格裡上下疊著寫的編號，共用同一個詳圖
+    Math.abs(a.t.cy - b.t.cy) < Math.max(a.t.h, b.t.h) && Math.max(a.t.b[0], b.t.b[0]) - Math.min(a.t.b[2], b.t.b[2]) < Math.max(a.t.h, b.t.h) * 2.5);
+  const boxes = doc.prims.map(p => p.b).concat(T.map(t => t.b)).filter(b => (b[2] - b[0]) < (ex[2] - ex[0]) * .6 && (b[3] - b[1]) < (ex[3] - ex[1]) * .6);
+  const regionOf = ti => {
+    const t = ti.t, mates = titles.filter(o => rowOf(ti, o)), rivals = titles.filter(o => !mates.includes(o) && !(o.labels[0].label === ti.labels[0].label && Math.hypot(o.t.cx - t.cx, o.t.cy - t.cy) < t.h * 6));
+    return frameCell(H, V, t, rivals.filter(o => o.labels[0].label !== ti.labels[0].label), ex, boxes) || grow(boxes, t, rivals);
+  };
+  for (const ti of titles) {                                  // 範圍等真的點到才算，大圖才不會卡住
+    let done = false, box = null;
+    const region = () => { if (!done) { done = true; box = regionOf(ti); if (!box) for (const o of titles) if (o !== ti && rowOf(ti, o) && (box = regionOf(o))) break; } return box; };   // 「W4」和「2F=W4」疊寫在同一格時共用
+    const floors = ti.floors || (sheetFloors && sheetFloors.length ? sheetFloors : null);
+    for (const l of ti.labels) out.push({ cat: l.cat, label: l.label, floors, from: ti.floors ? 'title' : floors ? 'sheet' : 'none', get box() { return region(); }, rank: ti.t.h });
+  }
+  return out;
+}
+function frameCell(H, V, t, rivals, ex, boxes) {              // 圖名和詳圖被框在同一格
+  const min = Math.max(t.h * 5, t.W * 1.25), up = H.filter(l => l.c > t.cy && l.a < t.cx && l.b > t.cx && l.b - l.a > min).slice(0, 40), dn = H.filter(l => l.c < t.cy && l.a < t.cx && l.b > t.cx && l.b - l.a > min).slice(-40).reverse(), side = V.filter(l => l.b - l.a > t.h * 5);   // 窗格線很多，要看遠一點才找得到外框
+  const area = (ex[2] - ex[0]) * (ex[3] - ex[1]);
+  let best = null;
+  for (const a of up) for (const b of dn) {
+    if (best && (a.c - b.c) * t.h * 5 > best.A) break;         // 再往外只會更大
+    let L = null, R = null;
+    const e = (a.c - b.c) * .01;
+    for (const v of side) { if (v.a > b.c + e || v.b < a.c - e) continue; if (v.c < t.cx && v.c >= Math.max(a.a, b.a) - e) L = v; if (v.c > t.cx && v.c <= Math.min(a.b, b.b) + e) { R = v; break; } }
+    if (!L || !R) continue;
+    const r = [L.c, b.c, R.c, a.c], A = (r[2] - r[0]) * (r[3] - r[1]);
+    if (A > area * .3 || A < t.h * t.h * 60 || (best && best.A <= A) || t.b[0] < r[0] - t.h || t.b[2] > r[2] + t.h) continue;
+    if (rivals.some(o => o.t.cx > r[0] && o.t.cx < r[2] && o.t.cy > r[1] && o.t.cy < r[3])) continue;
+    if (boxes.filter(q => q[0] > r[0] + e && q[2] < r[2] - e && q[1] > r[1] + e && q[3] < r[3] - e).length < 5) continue;
+    best = { A, r };
+  }
+  return best && best.r;
+}
+function grow(boxes, t, rivals) {                             // 從圖名往外吃相鄰的線，不吃到別人的圖名
+  let box = t.b.slice(), gap = t.h * 1.6, eaten = 0;
+  const used = new Uint8Array(boxes.length), big = t.h * 60;
+  const hitRival = b => rivals.some(o => o.t.b[0] < b[2] && o.t.b[2] > b[0] && o.t.b[1] < b[3] && o.t.b[3] > b[1]);
+  for (const g of [gap, gap * 1.8]) {
+    for (let again = true, k = 0; again && k < 60; k++) {
+      again = false;
+      for (let i = 0; i < boxes.length; i++) {
+        if (used[i]) continue;
+        const b = boxes[i];
+        if (b[0] > box[2] + g || b[2] < box[0] - g || b[1] > box[3] + g || b[3] < box[1] - g) continue;
+        const n = [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])];
+        if (n[2] - n[0] > big || n[3] - n[1] > big || hitRival(n)) continue;
+        used[i] = 1; eaten++;
+        if (n[0] < box[0] || n[1] < box[1] || n[2] > box[2] || n[3] > box[3]) { box = n; again = true; }
+      }
+    }
+    if (eaten > 6) break;
+  }
+  if (eaten < 3) return null;
+  const p = t.h * .6;
+  return [box[0] - p, box[1] - p, box[2] + p, box[3] + p];
+}
+/* 只給「同一樓層」的詳圖；圖名沒寫樓層的排後面並標記 */
+function matchDetail(index, cat, label, floor) {
+  const same = index.filter(d => d.cat === cat && d.label === label && d.box);
+  const sure = same.filter(d => d.floors && d.floors.includes(floor)).sort((a, b) => b.rank - a.rank);
+  const maybe = same.filter(d => !d.floors).sort((a, b) => b.rank - a.rank);
+  return sure.length ? sure : maybe;
+}
+
+/* ───────── 查驗紀錄 ───────── */
+// 紀錄跟著「棟＋樓層＋編號＋位置」走，不綁圖檔，換新版圖後還對得上
+function sameSpot(a, b) { return a.bldg === b.bldg && a.floor === b.floor && a.cat === b.cat && a.label === b.label && Math.hypot(a.x - b.x, a.y - b.y) <= Math.max(a.tol || 0, b.tol || 0); }
+function groupRecords(records) {
+  const groups = [];
+  const key = new Map();
+  for (const r of records.slice().sort((a, b) => a.ts < b.ts ? -1 : 1)) {
+    const k = [r.bldg, r.floor, r.cat, r.label].join('|'), list = key.get(k) || [];
+    let g = null, best = Infinity;
+    for (const q of list) { const d = Math.hypot(q.x - r.x, q.y - r.y); if (d <= Math.max(q.tol, r.tol) && d < best) { g = q; best = d; } }
+    if (!g) { g = { bldg: r.bldg, floor: r.floor, cat: r.cat, label: r.label, x: r.x, y: r.y, tol: r.tol, near: r.near, items: [] }; list.push(g); key.set(k, list); groups.push(g); }
+    g.items.push(r);
+    if (r.near) g.near = r.near;
+  }
+  for (const g of groups) { g.last = g.items[g.items.length - 1]; g.status = g.last.action === 'cancel' ? '' : g.last.action; g.hadFail = g.items.some(i => i.action === 'fail');
+    const why = g.items.filter(i => i.action === 'fail' && i.note).pop();
+    g.note = g.last.note && g.last !== why && why ? `${g.last.note}（原缺失：${why.note}）` : g.last.note || (why ? '原缺失：' + why.note : '');
+  }
+  return groups.sort((a, b) => a.bldg.localeCompare(b.bldg) || floorOrd(a.floor) - floorOrd(b.floor) || a.cat.localeCompare(b.cat) || a.label.localeCompare(b.label, 'en', { numeric: true }));
+}
+
+/* ───────── xlsx（zip＋xml，自己組，不靠外部套件） ───────── */
+const CRC = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; } return t; })();
+function crc32(u) { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zip(files) {
+  const parts = [], dir = [], te = new TextEncoder();
+  let off = 0;
+  for (const f of files) {
+    const name = te.encode(f.name), data = typeof f.data === 'string' ? te.encode(f.data) : f.data, crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x800, 2], [12, 0x5A21, 2], [14, crc, 4], [18, data.length, 4], [22, data.length, 4], [26, name.length, 2]].forEach(([o, v, s]) => s === 4 ? h.setUint32(o, v, true) : h.setUint16(o, v, true));
+    const c = new DataView(new ArrayBuffer(46));
+    [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x800, 2], [14, 0x5A21, 2], [16, crc, 4], [20, data.length, 4], [24, data.length, 4], [28, name.length, 2], [42, off, 4]].forEach(([o, v, s]) => s === 4 ? c.setUint32(o, v, true) : c.setUint16(o, v, true));
+    parts.push(new Uint8Array(h.buffer), name, data); dir.push(new Uint8Array(c.buffer), name);
+    off += 30 + name.length + data.length;
+  }
+  const size = dir.reduce((s, d) => s + d.length, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
+  return [...parts, ...dir, new Uint8Array(e.buffer)];
+}
+const xe = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const colName = i => (i > 25 ? String.fromCharCode(64 + Math.floor(i / 26)) : '') + String.fromCharCode(65 + i % 26);
+// sheet: {name, widths, rows:[[值或{v,s}]], heights:{列:點}, images:[{row,col,w,h,data}]}；樣式 s：1 表頭 2 內文 3 綠 4 紅
+function xlsx(sheets) {
+  const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', NS = 'http://schemas.openxmlformats.org/', M = NS + 'spreadsheetml/2006/main', R = NS + 'officeDocument/2006/relationships', PR = NS + 'package/2006/relationships';
+  const sst = new Map(), files = [], si = s => { s = String(s); if (!sst.has(s)) sst.set(s, sst.size); return sst.get(s); };
+  let ct = '', media = 0;
+  sheets.forEach((sh, k) => {
+    const id = k + 1, imgs = sh.images || [], last = colName(sh.widths.length - 1) + sh.rows.length;
+    let x = X + `<worksheet xmlns="${M}" xmlns:r="${R}"><sheetViews><sheetView workbookViewId="0"${k ? '' : ' tabSelected="1"'}><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>`;
+    sh.widths.forEach((w, i) => { x += `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`; });
+    x += '</cols><sheetData>';
+    sh.rows.forEach((row, r) => {
+      const ht = sh.heights && sh.heights[r];
+      x += `<row r="${r + 1}"${ht ? ` ht="${ht}" customHeight="1"` : ''}>`;
+      row.forEach((c, i) => { const o = c && typeof c === 'object' ? c : { v: c }, s = o.s || (r ? 2 : 1), ref = colName(i) + (r + 1); x += typeof o.v === 'number' ? `<c r="${ref}" s="${s}"><v>${o.v}</v></c>` : `<c r="${ref}" s="${s}" t="s"><v>${si(o.v == null ? '' : o.v)}</v></c>`; });
+      x += '</row>';
+    });
+    x += `</sheetData><autoFilter ref="A1:${last}"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/>${imgs.length ? '<drawing r:id="rId1"/>' : ''}</worksheet>`;
+    x = x.replace('<sheetViews>', '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews>');
+    files.push({ name: `xl/worksheets/sheet${id}.xml`, data: x });
+    ct += `<Override PartName="/xl/worksheets/sheet${id}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`;
+    if (!imgs.length) return;
+    let d = X + `<xdr:wsDr xmlns:xdr="${NS}drawingml/2006/spreadsheetDrawing" xmlns:a="${NS}drawingml/2006/main" xmlns:r="${R}">`, rel = X + `<Relationships xmlns="${PR}">`;
+    imgs.forEach((im, i) => {
+      const n = ++media, E = 9525;
+      files.push({ name: `xl/media/image${n}.jpeg`, data: im.data });
+      rel += `<Relationship Id="rId${i + 1}" Type="${R}/image" Target="../media/image${n}.jpeg"/>`;
+      d += `<xdr:oneCellAnchor><xdr:from><xdr:col>${im.col}</xdr:col><xdr:colOff>${4 * E}</xdr:colOff><xdr:row>${im.row}</xdr:row><xdr:rowOff>${4 * E}</xdr:rowOff></xdr:from><xdr:ext cx="${Math.round(im.w * E)}" cy="${Math.round(im.h * E)}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${i + 2}" name="photo${n}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId${i + 1}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${Math.round(im.w * E)}" cy="${Math.round(im.h * E)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`;
+    });
+    files.push({ name: `xl/drawings/drawing${id}.xml`, data: d + '</xdr:wsDr>' }, { name: `xl/drawings/_rels/drawing${id}.xml.rels`, data: rel + '</Relationships>' },
+      { name: `xl/worksheets/_rels/sheet${id}.xml.rels`, data: X + `<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${R}/drawing" Target="../drawings/drawing${id}.xml"/></Relationships>` });
+    ct += `<Override PartName="/xl/drawings/drawing${id}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`;
+  });
+  const fill = c => `<fill><patternFill patternType="solid"><fgColor rgb="${c}"/><bgColor indexed="64"/></patternFill></fill>`;
+  const xf = (f, b, a) => `<xf numFmtId="0" fontId="${f}" fillId="${b}" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"${a}/></xf>`;
+  const side = ['left', 'right', 'top', 'bottom'].map(s => `<${s} style="thin"><color rgb="FFBFBFBF"/></${s}>`).join('');
+  const font = 'Microsoft JhengHei';
+  files.push({ name: 'xl/styles.xml', data: X + `<styleSheet xmlns="${M}"><fonts count="2"><font><sz val="11"/><name val="${font}"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="${font}"/></font></fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill('FF37474F')}${fill('FFC8E6C9')}${fill('FFFFCDD2')}</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>${side}<diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>${xf(1, 2, ' horizontal="center"')}${xf(0, 0, '')}${xf(0, 3, ' horizontal="center"')}${xf(0, 4, ' horizontal="center"')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>` });
+  files.push({ name: 'xl/sharedStrings.xml', data: X + `<sst xmlns="${M}" uniqueCount="${sst.size}">` + [...sst.keys()].map(s => `<si><t xml:space="preserve">${xe(s)}</t></si>`).join('') + '</sst>' });
+  files.push({ name: 'xl/workbook.xml', data: X + `<workbook xmlns="${M}" xmlns:r="${R}"><sheets>` + sheets.map((s, i) => `<sheet name="${xe(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets></workbook>' });
+  files.push({ name: 'xl/_rels/workbook.xml.rels', data: X + `<Relationships xmlns="${PR}">` + sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="${R}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') + `<Relationship Id="rId${sheets.length + 1}" Type="${R}/styles" Target="styles.xml"/><Relationship Id="rId${sheets.length + 2}" Type="${R}/sharedStrings" Target="sharedStrings.xml"/></Relationships>` });
+  files.unshift({ name: '[Content_Types].xml', data: X + `<Types xmlns="${NS}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${ct}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>` },
+    { name: '_rels/.rels', data: X + `<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>` });
+  return zip(files);
+}
+
+/* ───────── 圖包：把攤平後的圖存成很小的二進位，手機開起來才快 ───────── */
+function packDoc(doc) {
+  const names = [], li = new Map(), layers = {}, idx = l => { if (!li.has(l)) { li.set(l, names.length); names.push(l); layers[l] = { color: (doc.layers[l] || {}).color || 7, off: !!(doc.layers[l] || {}).off, count: 0 }; } layers[l].count++; return li.get(l); };
+  const ex = extents(doc), sx = Math.round((ex[0] + ex[2]) / 2), sy = Math.round((ex[1] + ex[3]) / 2), n = doc.prims.length, m = doc.prims.reduce((s, p) => s + p.pts.length, 0);
+  const pts = new Float32Array(m), cnt = new Uint32Array(n), g = new Uint32Array(n), lay = new Uint16Array(n), col = new Int16Array(n), flag = new Uint8Array(n);
+  let o = 0;
+  doc.prims.forEach((p, i) => { for (let j = 0; j < p.pts.length; j += 2) { pts[o++] = p.pts[j] - sx; pts[o++] = p.pts[j + 1] - sy; } cnt[i] = p.pts.length; g[i] = p.g; lay[i] = idx(p.l); col[i] = p.col; flag[i] = (p.closed ? 1 : 0) | (p.fill ? 2 : 0) | (p.round ? 4 : 0); });
+  const r = v => Math.round(v * 1e4) / 1e4, texts = doc.texts.map(t => [t.s, r(t.x - sx), r(t.y - sy), r(t.h), r(t.rot), t.wf, t.hx, t.vy, idx(t.l), t.col]);
+  const head = new TextEncoder().encode(JSON.stringify({ v: 1, ox: doc.ox + sx, oy: doc.oy + sy, insunits: doc.insunits, names, layers, n, m, texts }));
+  const pad = (4 - head.length % 4) % 4, out = new Uint8Array(4 + head.length + pad + m * 4 + n * 13), dv = new DataView(out.buffer);
+  dv.setUint32(0, head.length, true); out.set(head, 4);
+  let at = 4 + head.length + pad;
+  for (const a of [pts, cnt, g, lay, col, flag]) { out.set(new Uint8Array(a.buffer), at); at += a.byteLength; }
+  return out;
+}
+function unpackDoc(u8) {
+  const buf = u8.byteOffset % 4 || u8.byteLength !== u8.buffer.byteLength ? u8.slice().buffer : u8.buffer, hl = new DataView(buf).getUint32(0, true);
+  const h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), { n, m, names } = h;
+  let at = 4 + hl + (4 - hl % 4) % 4;
+  const take = (T, k) => { const a = new T(buf, at, k); at += a.byteLength; return a; };
+  const pts = take(Float32Array, m), cnt = take(Uint32Array, n), g = take(Uint32Array, n), lay = take(Uint16Array, n), col = take(Int16Array, n), flag = take(Uint8Array, n), prims = new Array(n);
+  for (let i = 0, o = 0; i < n; i++) { const p = pts.subarray(o, o += cnt[i]); prims[i] = { pts: p, closed: !!(flag[i] & 1), fill: !!(flag[i] & 2), round: !!(flag[i] & 4), l: names[lay[i]], col: col[i], g: g[i], b: bboxOf(p) }; }
+  const texts = h.texts.map(([s, x, y, th, rot, wf, hx, vy, l, c]) => { const t = { s, x, y, h: th, rot, wf, hx, vy, l: names[l], col: c }; textBox(t); return t; });
+  return { prims, texts, layers: h.layers, ox: h.ox, oy: h.oy, skipped: {}, insunits: h.insunits };
+}
+const PACK = 'SITEPACK1';
+function joinPack(meta, files) {                              // files: [{id, data}]
+  const head = new TextEncoder().encode(PACK + JSON.stringify(Object.assign({}, meta, { files: files.map(f => ({ id: f.id, len: f.data.length })) }))), out = new Uint8Array(4 + head.length + files.reduce((s, f) => s + f.data.length, 0));
+  new DataView(out.buffer).setUint32(0, head.length, true); out.set(head, 4);
+  let at = 4 + head.length;
+  for (const f of files) { out.set(f.data, at); at += f.data.length; }
+  return out;
+}
+function splitPack(u8) {
+  const hl = new DataView(u8.buffer, u8.byteOffset).getUint32(0, true), s = new TextDecoder().decode(u8.subarray(4, 4 + hl));
+  if (!s.startsWith(PACK)) throw new Error('這不是本工具的圖包');
+  const meta = JSON.parse(s.slice(PACK.length));
+  let at = 4 + hl;
+  return { meta, files: meta.files.map(f => ({ id: f.id, data: u8.slice(at, at += f.len) })) };
+}
+const hash = s => { let h = 5381; for (const c of s) h = (h * 33 ^ c.codePointAt(0)) >>> 0; return h.toString(36); };
+/* 一個 DXF → 一張或好幾張圖（自動照圖框拆） */
+function sheetsOf(doc, fileName) {
+  const base = fileName.replace(/\.[^.]+$/, ''), frames = findFrames(doc);
+  return (frames.length ? frames : [null]).map((r, i) => {
+    const d = subDoc(doc, r), q = guessDrawing(d, fileName), t = q.title.replace(/\s*S\s*=?\s*1\s*\/\s*\d+.*$/i, '').trim();
+    return Object.assign(q, { id: hash(fileName + '|' + i), title: t, name: q.type === 'detail' && t !== base && base.length < 16 ? base + ' ' + t : t, doc: d });
+  });
+}
+
+const load = buf => flatten(parseDxf(decode(buf)));
+return { guessKind, norm, parseFloors, floorCell, floorOrd, parseBldg, parseRev, compileCats, parseLabel, parseLabelList, parseTitle, load, extents, subDoc, findFrames, guessDrawing, guessLayers, recognize, center, pick, detailIndex, matchDetail, sameSpot, groupRecords, xlsx, bboxOf, UNITS, mul, mPt, mInv, mScale, autoAlign, twoPoint, compareCols, packDoc, unpackDoc, joinPack, splitPack, sheetsOf, hash };
+})();
+if (typeof module !== 'undefined') module.exports = Core;
+</script>
+<script>
+/* 畫面與操作。資料全部存在這台裝置的瀏覽器裡（IndexedDB） */
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, p, ...kids) => {
+  const n = document.createElement(tag);
+  for (const k in p || {}) { const v = p[k]; if (v == null || v === false) continue; if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else if (k === 'class') n.className = v; else if (k in n && k !== 'list') n[k] = v; else n.setAttribute(k, v); }
+  for (const c of kids.flat(9)) if (c != null && c !== false) n.append(c);
+  return n;
+};
+const uid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const pad = n => String(n).padStart(2, '0');
+const when = iso => { const d = new Date(iso); return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const stamp = () => { const d = new Date(); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`; };
+const NOFLOOR = '未分樓層';
+const NOTICE = '本工具由 AI 協助製作，只供輔助查閱，可能認錯圖或配錯樓層。\n\n所有結果都要由使用者跟核准圖說和現場核對，不能取代正式查驗。\n\n請先確認你有權使用匯入的圖面，並自行承擔使用風險。';
+
+/* ───────── 資料庫 ───────── */
+const STORES = ['files', 'drawings', 'kv', 'records', 'photos', 'photoData', 'links', 'points', 'idx'];
+let DB;
+const openDb = () => new Promise((ok, no) => {
+  const r = indexedDB.open('site-inspect', 2);
+  r.onupgradeneeded = () => STORES.forEach(s => { if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); });
+  r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+});
+// 等到整筆交易真的寫完才算成功
+const tx = (stores, mode, fn) => new Promise((ok, no) => {
+  const t = DB.transaction(stores, mode), out = fn(...[].concat(stores).map(s => t.objectStore(s)));
+  t.oncomplete = () => ok(out && 'result' in out ? out.result : undefined);
+  t.onerror = t.onabort = () => no(t.error || new Error('存檔失敗'));
+});
+const put = (s, o) => tx(s, 'readwrite', st => st.put(o));
+const del = (s, id) => tx(s, 'readwrite', st => st.delete(id));
+const all = s => tx(s, 'readonly', st => st.getAll());
+const get = (s, id) => tx(s, 'readonly', st => st.get(id));
+const kv = async (k, v) => { if (v === undefined) { const r = await get('kv', k); return r && r.v; } await put('kv', { id: k, v }); };
+
+/* ───────── 狀態 ───────── */
+const CATS0 = () => [
+  { id: 'col', name: '柱', mode: 'outline', prefixes: ['C'], layers: [] },
+  { id: 'beam', name: '梁', mode: 'parallel', prefixes: ['G', 'FG', 'Fb', 'B', 'b'], layers: [] },
+  { id: 'door', name: '門窗', mode: 'group', prefixes: ['D', 'W'], layers: [] }];
+const S = { drawings: [], cats: CATS0(), records: [], photos: [], links: [], points: [], by: '', cur: null, sel: null, hidden: {}, over: {}, light: false, preset: null };
+const docs = new Map(), recogs = new Map(), idxs = new Map();
+const KINDS = { struct: '結構圖（樓板和它下面的梁）', arch: '平面圖（當層）', mep: '水電消防圖（當層）' }, kindOf = d => d.kind || Core.guessKind(d.name);
+const catName = id => id === 'point' ? '自訂點' : (S.cats.find(c => c.id === id) || {}).name || id;
+const drawing = id => S.drawings.find(d => d.id === id);
+/* 套圖的座標：每張平面圖可以有 align＝{to 基準圖, m 轉換}。紀錄存原圖座標，要比對時才換算到基準圖，
+   所以在結構圖查的柱，建築圖上也會變色；重新對準也不用改舊紀錄 */
+const alignOf = id => { const d = drawing(id), a = d && d.align; return a && drawing(a.to) ? a : null; };
+const toRoot = id => { const a = alignOf(id); return a ? a.m : [1, 0, 0, 1, 0, 0]; };
+const rootId = id => { const a = alignOf(id); return a ? a.to : id; };
+const proj = r => { const a = alignOf(r.planId); if (!a) return r; const [x, y] = Core.mPt(a.m, r.x, r.y); return Object.assign({}, r, { x, y, tol: r.tol * Core.mScale(a.m) }); };
+const groupsOf = f => Core.groupRecords((f ? S.records.filter(f) : S.records).map(proj));
+const relTo = (q, p) => rootId(q) === rootId(p) ? Core.mul(Core.mInv(toRoot(p)), toRoot(q)) : null;   // q 座標 → p 座標
+async function setAlign(q, p, T, how) {
+  const upd = [], set = (id, to, m) => upd.push(Object.assign({}, drawing(id), { align: { to, m, how, files: drawing(id).fileId + drawing(to).fileId } }));
+  if (rootId(q) === rootId(p)) { if (rootId(q) === q) set(p, q, Core.mInv(T)); else set(q, rootId(p), Core.mul(toRoot(p), T)); }
+  else {
+    const base = Core.mul(Core.mul(toRoot(p), T), Core.mInv(toRoot(q))), r = rootId(q);
+    for (const d of S.drawings) if (rootId(d.id) === r) set(d.id, rootId(p), Core.mul(base, toRoot(d.id)));
+  }
+  await tx('drawings', 'readwrite', st => upd.forEach(d => st.put(d)));
+  upd.forEach(d => Object.assign(drawing(d.id), d));
+}
+const plans = () => S.drawings.filter(d => d.type === 'plan' && d.ok);
+const floorsOf = d => d.floors.length ? d.floors : [NOFLOOR];
+const revText = d => d.rev || '匯入 ' + when(d.importedAt);
+
+async function doc(d) {
+  let p = docs.get(d.fileId);
+  if (p) { docs.delete(d.fileId); docs.set(d.fileId, p); return p; }
+  p = (async () => {
+    const f = await get('files', d.fileId);
+    if (!f) throw new Error('找不到圖檔：' + d.name);
+    return f.pack ? Core.unpackDoc(f.pack) : Core.subDoc(Core.load(f.buf), d.region);
+  })();
+  docs.set(d.fileId, p); p.catch(() => docs.delete(d.fileId));
+  const using = new Set([V.d, ...V.over.map(o => o.d)].filter(Boolean).map(x => x.fileId));
+  for (const k of docs.keys()) { if (docs.size <= 10) break; if (!using.has(k) && k !== d.fileId) docs.delete(k); }   // 手機記憶體小，最多留十張
+  return p;
+}
+const catKey = () => JSON.stringify(S.cats);
+async function recog(d) {
+  const k = d.id + d.fileId + d.unit + kindOf(d) + catKey();
+  if (!recogs.has(k)) { const q = await doc(d); recogs.set(k, Core.recognize(q, S.cats, d.unit, kindOf(d))); }
+  return recogs.get(k);
+}
+async function detIndex(d) {
+  const k = d.id + d.fileId + d.floors + catKey();
+  if (!idxs.has(k)) {                                         // 詳圖位置算一次就存起來，兩百張配筋圖也不用每次重算
+    const h = Core.hash(k), old = await get('idx', d.id);
+    let list = old && old.k === h ? old.list : null;
+    if (!list) {
+      const q = await doc(d), r = v => Math.round(v * 10) / 10;
+      list = Core.detailIndex(q, S.cats, d.floors).filter(e => e.box).map(e => ({ cat: e.cat, label: e.label, floors: e.floors, from: e.from, rank: e.rank, abs: [r(e.box[0] + q.ox), r(e.box[1] + q.oy), r(e.box[2] + q.ox), r(e.box[3] + q.oy)] }));
+      await put('idx', { id: d.id, k: h, list });
+    }
+    idxs.set(k, list.map(e => Object.assign({ box: e.abs }, e)));
+  }
+  return idxs.get(k);
+}
+async function findDetails(cat, label, floor, bldg, unconfirmed) {
+  const out = S.links.filter(l => l.cat === cat && l.label === label && l.floors.includes(floor) && l.bldg === bldg && drawing(l.drawingId))
+    .map(l => ({ d: drawing(l.drawingId), abs: l.box, from: 'link', link: l }));
+  const found = [];
+  for (const d of S.drawings) {
+    if (d.type !== 'detail' || !(d.ok || unconfirmed) || (d.bldg && bldg && d.bldg !== bldg)) continue;
+    try { for (const e of await detIndex(d)) if (e.cat === cat && e.label === label) found.push(Object.assign({ d }, e)); } catch (e) { console.warn(e); }
+  }
+  return out.concat(Core.matchDetail(found, cat, label, floor));
+}
+
+/* ───────── 畫圖 ───────── */
+const dpr = () => Math.min(window.devicePixelRatio || 1, 2.5);
+const aci = (() => {
+  const base = { 1: [255, 70, 70], 2: [255, 235, 60], 3: [60, 220, 90], 4: [70, 225, 235], 5: [100, 140, 255], 6: [240, 100, 240], 7: [238, 242, 245], 8: [140, 148, 155], 9: [190, 196, 200] };
+  return (c, light) => {
+    let q = base[c];
+    if (!q && c >= 250) { const g = 90 + (c - 250) * 30; q = [g, g, g]; }
+    if (!q) {
+      const h = ((c / 10 | 0) - 1) * 15 / 60, v = [1, .8, .7, .6, .5][(c % 10) >> 1], s = c % 2 ? .5 : 1, f = h - Math.floor(h), a = v * (1 - s), b = v * (1 - s * f), d = v * (1 - s * (1 - f));
+      q = [[v, d, a], [b, v, a], [a, v, d], [a, b, v], [d, a, v], [v, a, b]][Math.floor(h) % 6].map(x => Math.round(x * 255));
+    }
+    if (light) { const L = (q[0] * .3 + q[1] * .59 + q[2] * .11) / 255; if (c === 7) q = [20, 24, 28]; else if (L > .45) q = q.map(x => Math.round(x * .45 / L)); }
+    else { const L = q[0] * .3 + q[1] * .59 + q[2] * .11; if (L < 70) q = q.map(x => Math.min(255, x + 70 - L | 0)); }
+    return `rgb(${q})`;
+  };
+})();
+const colorOf = (dc, o) => aci(o.col === 256 ? (dc.layers[o.l] || {}).color || 7 : o.col || 7, S.light);
+function cells(dc) {                                          // 把線切成格子，放大時只畫看得到的
+  if (dc.cells) return dc.cells;
+  const ex = dc.ex = Core.extents(dc), n = Math.max(1, Math.min(24, Math.ceil(Math.sqrt(dc.prims.length / 1500)))), w = (ex[2] - ex[0]) / n, h = (ex[3] - ex[1]) / n, m = new Map();
+  const cl = v => Math.max(0, Math.min(n - 1, Math.floor(v) || 0));
+  for (const p of dc.prims) {
+    const k = cl(((p.b[0] + p.b[2]) / 2 - ex[0]) / w) * n + cl(((p.b[1] + p.b[3]) / 2 - ex[1]) / h);
+    let c = m.get(k);
+    if (!c) m.set(k, c = { b: p.b.slice(), paths: new Map() });
+    c.b = [Math.min(c.b[0], p.b[0]), Math.min(c.b[1], p.b[1]), Math.max(c.b[2], p.b[2]), Math.max(c.b[3], p.b[3])];
+    const q = p.l + '|' + p.col + '|' + p.fill;
+    let r = c.paths.get(q);
+    if (!r) c.paths.set(q, r = { l: p.l, col: p.col, fill: p.fill, path: new Path2D() });
+    const a = p.pts;
+    r.path.moveTo(a[0], a[1]);
+    for (let i = 2; i < a.length; i += 2) r.path.lineTo(a[i], a[i + 1]);
+    if (p.closed) r.path.closePath();
+  }
+  return dc.cells = [...m.values()];
+}
+const hiddenIn = (dc, d) => { const h = S.hidden[d.id] || {}; return l => l in h ? h[l] : (dc.layers[l] || {}).off; };
+function paint(ctx, dc, cam, W, H, hide, mid, o = {}) {      // o.m：這張圖→畫面基準圖的轉換；o.tint：整張單色；o.keep：不清底
+  const s = cam.s, k = dpr(), m = o.m || [1, 0, 0, 1, 0, 0], z = Core.mScale(m), th = Math.atan2(m[1], m[0]);
+  let v = [cam.x - W / 2 / s, cam.y - H / 2 / s, cam.x + W / 2 / s, cam.y + H / 2 / s];
+  if (o.m) { const q = Core.mInv(m); v = Core.bboxOf([[v[0], v[1]], [v[2], v[1]], [v[2], v[3]], [v[0], v[3]]].flatMap(p => Core.mPt(q, ...p))); }
+  const see = b => b[0] <= v[2] && b[2] >= v[0] && b[1] <= v[3] && b[3] >= v[1];
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (!o.keep) { ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--cv'); ctx.fillRect(0, 0, W, H); }
+  const world = () => ctx.setTransform(s, 0, 0, -s, W / 2 - cam.x * s, H / 2 + cam.y * s);
+  world(); ctx.transform(...m); ctx.lineWidth = 1.1 * k / s / z; ctx.lineJoin = 'round';
+  const vis = cells(dc).filter(c => see(c.b));
+  for (const pass of [true, false]) for (const c of vis) for (const p of c.paths.values()) {
+    if (p.fill !== pass || hide(p.l)) continue;
+    if (pass) { ctx.globalAlpha = .35; ctx.fillStyle = o.tint || colorOf(dc, p); ctx.fill(p.path); ctx.globalAlpha = 1; } else { ctx.strokeStyle = o.tint || colorOf(dc, p); ctx.stroke(p.path); }
+  }
+  if (mid) { mid(ctx, world, s, k); }
+  for (const t of dc.texts) {
+    const px = t.h * s * z;
+    if (px < 3.5 * k || !see(t.b) || hide(t.l)) continue;
+    const lines = t.s.split('\n'), c = Math.cos(t.rot + th), q = Math.sin(t.rot + th), [tx, ty] = o.m ? Core.mPt(m, t.x, t.y) : [t.x, t.y];
+    ctx.setTransform(c * t.wf, -q * t.wf, q, c, W / 2 + (tx - cam.x) * s, H / 2 - (ty - cam.y) * s);
+    ctx.font = `${px * 1.28}px system-ui,"Microsoft JhengHei","PingFang TC",sans-serif`;
+    ctx.fillStyle = o.tint || colorOf(dc, t); ctx.textAlign = t.hx === .5 ? 'center' : t.hx ? 'right' : 'left'; ctx.textBaseline = 'alphabetic';
+    const LH = px * 1.6, tot = px + (lines.length - 1) * LH;
+    lines.forEach((x, i) => ctx.fillText(x, 0, px + i * LH - (1 - t.vy) * tot));
+  }
+}
+const cv = $('#cv'), ctx = cv.getContext('2d', { alpha: false });
+cv.width = 0;                                                 // 還沒量到畫面大小前先當 0，量到才縮放到全圖
+const V = { dc: null, d: null, cam: { x: 0, y: 0, s: 1 }, mode: 'plan', members: [], over: [], marks: [], snap: document.createElement('canvas'), snapCam: null, ms: 0, frame: null, saved: null };
+const inset = () => { const p = $('#panel'); if (p.hidden) return { r: 0, b: 0 }; const wide = innerWidth >= 900; return wide ? { r: p.offsetWidth * dpr(), b: 0 } : { r: 0, b: p.offsetHeight * dpr() }; };
+function fit(box, m = 1.08) {
+  const i = inset(), W = Math.max(60, cv.width - i.r), H = Math.max(60, cv.height - i.b), w = Math.max(box[2] - box[0], 1e-6) * m, h = Math.max(box[3] - box[1], 1e-6) * m;
+  const s = Math.min(W / w, H / h);
+  V.cam = { s, x: (box[0] + box[2]) / 2 + i.r / 2 / s, y: (box[1] + box[3]) / 2 - i.b / 2 / s };
+  redraw(true);
+}
+// 先放大到有構件的範圍（圖框旁邊常是一大片附註）；再按一次「全圖」看整張
+function fitMain(toggle) {
+  if (V.mode !== 'plan' || V.members.length < 4) return fitAll();
+  const c = V.members.filter(m => !m.role).map(Core.center), q = i => c.map(p => p[i]).sort((a, b) => a - b), x = q(0), y = q(1), n = c.length, lo = Math.floor(n * .01), hi = Math.ceil(n * .99) - 1, pad = 250 * V.u;
+  const box = [x[lo] - pad, y[lo] - pad, x[hi] + pad, y[hi] + pad], was = V.cam.s;
+  fitAll(); const all = V.cam.s; fit(box, 1.02);
+  if (toggle && Math.abs(was / V.cam.s - 1) < .01 && V.cam.s > all * 1.05) fitAll();
+}
+const fitAll = () => { if (V.dc) { cells(V.dc); V.fitS = Math.min(cv.width / (V.dc.ex[2] - V.dc.ex[0]), cv.height / (V.dc.ex[3] - V.dc.ex[1])); fit(V.dc.ex); } };
+let raf = 0, idle = 0, wantFull = false;
+function redraw(full) { wantFull = wantFull || full; if (!raf) raf = requestAnimationFrame(render); }
+function render() {
+  raf = 0;
+  if (!V.dc || !cv.width) return;
+  if (!wantFull && V.snapCam && V.ms > 24) {                  // 圖很大時，手指移動中先搬舊畫面，停下來再重畫
+    const a = V.snapCam, b = V.cam, k = b.s / a.s;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--cv'); ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.setTransform(k, 0, 0, k, cv.width / 2 * (1 - k) + (a.x - b.x) * b.s, cv.height / 2 * (1 - k) - (a.y - b.y) * b.s);
+    ctx.drawImage(V.snap, 0, 0);
+    clearTimeout(idle); idle = setTimeout(() => redraw(true), 130);
+    drawFrame(); return;
+  }
+  wantFull = false;
+  const t = performance.now();
+  const plan = V.mode === 'plan' || V.mode === 'point', over = plan ? V.over : [];
+  over.forEach((o, i) => paint(ctx, o.dc, V.cam, cv.width, cv.height, hiddenIn(o.dc, o.d), null, { m: o.L, tint: tintOf(i), keep: i > 0 }));
+  paint(ctx, V.dc, V.cam, cv.width, cv.height, hiddenIn(V.dc, V.d), plan ? overlay : null, { keep: over.length > 0 });
+  V.ms = performance.now() - t;
+  if (V.ms > 24) { V.snap.width = cv.width; V.snap.height = cv.height; V.snap.getContext('2d').drawImage(cv, 0, 0); V.snapCam = { ...V.cam }; }
+  drawFrame();
+}
+function overlay(c, world, s, k) {
+  const css = getComputedStyle(document.documentElement), col = { pass: css.getPropertyValue('--ok'), fail: css.getPropertyValue('--no') }, acc = css.getPropertyValue('--acc');
+  const shape = m => { c.beginPath(); if (m.poly) { m.poly.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); } else c.arc(m.ring.x, m.ring.y, m.ring.r, 0, 7); };
+  for (const m of V.members) {
+    const st = m.status, on = S.sel === m;
+    if (!st && !on && m.poly) continue;
+    world(); shape(m);
+    if (st) { c.globalAlpha = .5; c.fillStyle = col[st]; c.fill(); c.globalAlpha = 1; c.strokeStyle = col[st]; c.lineWidth = 2 * k / s; c.stroke(); }
+    else if (!m.poly) { c.strokeStyle = acc; c.globalAlpha = .75; c.lineWidth = 1.4 * k / s; c.stroke(); c.globalAlpha = 1; }
+    if (on) { c.strokeStyle = acc; c.lineWidth = 4 * k / s; c.stroke(); }
+    if (st) {
+      const p = Core.center(m), b = m.poly ? Core.bboxOf(m.poly.flat()) : [0, 0, m.ring.r * 2, m.ring.r * 2], z = Math.min(b[2] - b[0], b[3] - b[1]) * s;
+      if (z > 13 * k) { c.setTransform(1, 0, 0, 1, cv.width / 2 + (p[0] - V.cam.x) * s, cv.height / 2 - (p[1] - V.cam.y) * s); c.fillStyle = '#fff'; c.font = `800 ${Math.min(z * .8, 30 * k)}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(st === 'pass' ? '✓' : '✗', 0, 0); }
+    }
+  }
+}
+const tintOf = i => (S.light ? ['#c2410c', '#7c3aed', '#0e7490'] : ['#ff9a4d', '#c08bff', '#4dd6e8'])[i % 3];
+function drawFrame() {
+  V.marks.forEach(([x, y], i) => { const p = toPx(x, y), r = 13 * dpr(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.strokeStyle = ctx.fillStyle = '#ff3b6b'; ctx.lineWidth = 2.5 * dpr(); ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.moveTo(p[0] - r * 1.6, p[1]); ctx.lineTo(p[0] + r * 1.6, p[1]); ctx.moveTo(p[0], p[1] - r * 1.6); ctx.lineTo(p[0], p[1] + r * 1.6); ctx.stroke(); ctx.font = `800 ${20 * dpr()}px system-ui`; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(i + 1, p[0] + r, p[1] - r); });
+  if (!V.frame) return;
+  const [a, b, c, d] = V.frame, p = toPx(a, b), q = toPx(c, d);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#ffc93333'; ctx.strokeStyle = '#ffc933'; ctx.lineWidth = 3 * dpr();
+  const r = [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1])];
+  ctx.fillRect(...r); ctx.strokeRect(...r);
+}
+const toPx = (x, y) => [cv.width / 2 + (x - V.cam.x) * V.cam.s, cv.height / 2 - (y - V.cam.y) * V.cam.s];
+const toWorld = (px, py) => [V.cam.x + (px - cv.width / 2) / V.cam.s, V.cam.y - (py - cv.height / 2) / V.cam.s];
+new ResizeObserver(() => {
+  const k = dpr(), w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k), first = !cv.width || V.needFit;
+  if (!w || !h || (cv.width === w && cv.height === h)) return;
+  cv.width = w; cv.height = h; V.snapCam = null; V.needFit = false;
+  if (first) fitMain(); redraw(true);
+}).observe($('#stage'));
+
+/* 手勢：單指平移、雙指縮放、點一下選取 */
+const pts = new Map();
+let g = null;
+const at = e => { const r = cv.getBoundingClientRect(), k = cv.width / r.width; return [(e.clientX - r.left) * k, (e.clientY - r.top) * k]; };
+const zoomAt = (px, py, f) => {
+  const lo = (V.fitS || 1e-9) * .25, hi = (V.fitS || 1) * 600, s = Math.max(lo, Math.min(hi, V.cam.s * f)), w = toWorld(px, py);
+  V.cam = { s, x: w[0] - (px - cv.width / 2) / s, y: w[1] + (py - cv.height / 2) / s }; redraw();
+};
+cv.addEventListener('pointerdown', e => {
+  if (!V.dc || (e.button && e.pointerType === 'mouse')) return;
+  try { cv.setPointerCapture(e.pointerId); } catch (x) { /* 有些瀏覽器不支援 */ }
+  pts.set(e.pointerId, at(e));
+  if (pts.size === 1) g = { start: at(e), t: Date.now(), moved: false, multi: false };
+  else if (g) { g.multi = true; if (V.mode === 'frame' && !V.frameDone) V.frame = null; }
+});
+cv.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId) || !g) return;
+  const old = pts.get(e.pointerId), now = at(e), slop = (e.pointerType === 'mouse' ? 4 : 10) * dpr();
+  if (pts.size === 1) {
+    if (!g.moved && Math.hypot(now[0] - g.start[0], now[1] - g.start[1]) < slop) return;
+    g.moved = true;
+    if (V.mode === 'frame' && !g.multi) { V.frame = [...toWorld(...g.start), ...toWorld(...now)]; V.frameDone = false; redraw(); }
+    else { V.cam.x -= (now[0] - old[0]) / V.cam.s; V.cam.y += (now[1] - old[1]) / V.cam.s; redraw(); }
+  } else if (pts.size === 2) {
+    const o = [...pts.entries()].find(([i]) => i !== e.pointerId)[1], d0 = Math.hypot(old[0] - o[0], old[1] - o[1]), d1 = Math.hypot(now[0] - o[0], now[1] - o[1]);
+    const m0 = [(old[0] + o[0]) / 2, (old[1] + o[1]) / 2], m1 = [(now[0] + o[0]) / 2, (now[1] + o[1]) / 2];
+    V.cam.x -= (m1[0] - m0[0]) / V.cam.s; V.cam.y += (m1[1] - m0[1]) / V.cam.s;
+    if (d0 > 5) zoomAt(m1[0], m1[1], d1 / d0);
+    g.moved = true;
+  }
+  pts.set(e.pointerId, now);
+});
+const up = e => {
+  if (!pts.delete(e.pointerId) || pts.size || !g) return;
+  const q = g; g = null;
+  if (e.type === 'pointercancel') { redraw(true); return; }
+  if (V.mode === 'frame' && q.moved && !q.multi && V.frame) { V.frameDone = true; framed(); }
+  else if (!q.moved && !q.multi && Date.now() - q.t < 700) tap(q.start);
+  redraw(true);
+};
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('wheel', e => { e.preventDefault(); if (V.dc) zoomAt(...at(e), Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0016))); }, { passive: false });
+
+/* ───────── 小元件 ───────── */
+let toastT;
+const toast = s => { const t = $('#toast'); t.textContent = s; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2400); };
+const busy = async s => { const b = $('#busy'); b.hidden = !s; if (s) { $('span', b).textContent = s; await new Promise(r => { requestAnimationFrame(() => setTimeout(r, 0)); setTimeout(r, 80); }); } };
+function ask({ title, text, body, input, buttons }) {
+  return new Promise(done => {
+    const box = $('#ask'), inp = input && el('input', { type: 'text', value: input.value || '', placeholder: input.hint || '' });
+    const end = v => { box.hidden = true; box.replaceChildren(); done(v); };
+    box.replaceChildren(el('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, el('h3', null, title), text && el('p', null, text), body, inp,
+      el('div', { class: 'btns' }, buttons.map(b => el('button', { class: b.k || '', onclick: () => end(inp && b.v === true ? inp.value.trim() : b.v) }, b.t)))));
+    box.hidden = false;
+    if (inp) { inp.focus(); inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) end(inp.value.trim()); }; }
+  });
+}
+const sure = (title, text, yes, k = 'no') => ask({ title, text, buttons: [{ t: yes, v: true, k }, { t: '取消', v: false }] });
+const alertBox = (title, text) => ask({ title, text, buttons: [{ t: '知道了', v: true, k: 'pri' }] });
+function banner(text, ...btns) { const b = $('#banner'); b.hidden = !text; b.replaceChildren(...(text ? [el('span', null, text), ...btns] : [])); }
+const saveFail = e => alertBox('沒有存成功', (e && e.name === 'QuotaExceededError' ? '這台裝置的空間不夠了。請先匯出備份，再刪掉一些照片或舊圖。' : '剛剛那筆沒有存進去，請再試一次。') + '\n\n（' + (e && e.message || e) + '）');
+
+/* ───────── 切換樓層、平面圖 ───────── */
+const fkey = (b, f) => b + '|' + f;
+function floorList() {
+  const m = new Map();
+  for (const d of plans()) for (const f of floorsOf(d)) m.set(fkey(d.bldg, f), { bldg: d.bldg, floor: f });
+  return [...m.values()].sort((a, b) => a.bldg.localeCompare(b.bldg, 'en', { numeric: true }) || Core.floorOrd(a.floor) - Core.floorOrd(b.floor));
+}
+function refreshTop() {
+  const fs = floorList(), f = $('#floor'), c = S.cur;
+  f.replaceChildren(...fs.map(x => el('option', { value: fkey(x.bldg, x.floor), selected: c && x.bldg === c.bldg && x.floor === c.floor }, (x.bldg ? x.bldg + ' ' : '') + x.floor)));
+  const ps = c ? plans().filter(d => d.bldg === c.bldg && floorsOf(d).includes(c.floor)) : [], p = $('#plan');
+  p.hidden = ps.length < 2; p.replaceChildren(...ps.map(d => el('option', { value: d.id, selected: c && d.id === c.planId }, d.name)));
+  $('#app').classList.toggle('none', !fs.length);
+  f.hidden = $('#btnLayers').hidden = !fs.length;
+  const e = $('#empty'), waiting = S.drawings.some(d => !d.ok);
+  e.hidden = !!fs.length;
+  if (!fs.length) e.replaceChildren(el('h1', null, waiting ? '圖已匯入，還差確認' : S.drawings.length ? '還沒有平面圖' : '先匯入圖檔'),
+    el('p', null, waiting ? '請確認每張圖是平面圖還是詳圖、是哪幾層。' : S.drawings.length ? '目前匯入的都是詳圖。請再匯入平面圖，或到設定把圖別改成平面圖。' : '選「圖包」或 DXF 檔，可以一次選很多個。圖只會存在這台裝置，不會上傳。'),
+    el('button', { class: 'pri big', onclick: () => waiting || S.drawings.length ? settings('files') : $('#pickDxf').click() }, waiting ? '去確認' : S.drawings.length ? '打開設定' : '選圖檔'),
+    S.drawings.length ? '' : el('button', { class: 'txt', onclick: () => $('#pickBackup').click() }, '我有備份檔，要匯入'));
+}
+async function go(bldg, floor, planId, keep) {
+  const ps = plans().filter(d => d.bldg === bldg && floorsOf(d).includes(floor)), d = ps.find(p => p.id === planId) || ps[0];
+  closePanel();
+  if (!d) { S.cur = null; V.dc = null; refreshTop(); progress(); return; }
+  const same = V.d && V.d.id === d.id && V.mode === 'plan' && V.fileId === d.fileId;
+  V.saved = null; S.cur = { bldg, floor, planId: d.id }; kv('cur', S.cur); banner('');
+  V.mode = 'plan'; V.frame = null;
+  refreshTop();
+  try {
+    if (!same) await busy('讀圖中…');
+    const dc = await doc(d), r = await recog(d);
+    V.dc = dc; V.d = d; V.fileId = d.fileId; V.u = r.u; V.base = r.members;
+    await loadOver();
+    rebuildMembers();
+    if (!same && !keep) { V.snapCam = null; V.fitS = 0; if (cv.width) fitMain(); else V.needFit = true; }
+  } catch (e) { console.error(e); await busy(); alertBox('這張圖打不開', e.message); return; }
+  await busy(); redraw(true);
+  warm();
+}
+// 結構圖 3F＝3F 樓板和它下面的梁；平面圖 3F＝當層。所以站在 3F：腳下是 3F 結構圖，頭頂的梁是 4F 結構圖
+function stepFloor(f, by) {
+  const o = Core.floorOrd(f), has = n => plans().some(d => floorsOf(d).includes(n)), name = n => n < 0 ? 'B' + -n + 'F' : n === 100 ? 'RF' : n > 100 ? 'R' + (n - 100) + 'F' : n + 'F';
+  if (o === 999) return null;
+  let n = o + by; if (n === 0) n = by;
+  if (o === 100) n = by > 0 ? null : 0;
+  if (o < 100 && by > 0 && !has(name(n))) n = has('R1F') ? 101 : has('RF') ? 100 : n;                       // 頂樓往上接屋突
+  if (n === 100 && o > 100 || n === 0) n = Math.max(...plans().flatMap(floorsOf).map(Core.floorOrd).filter(x => x < 100));   // 屋突往下接頂樓
+  return n == null || !Number.isFinite(n) ? null : name(n);
+}
+function roles(p, floor) {
+  const k = kindOf(p), up = stepFloor(floor, 1), down = stepFloor(floor, -1), R = (id, kind, f, t, why) => ({ id, kind, f, t, why });
+  const list = k === 'struct' ? [R('arch0', 'arch', floor, '樓板上面那層', '這片樓板上的隔間和門窗'), R('arch-1', 'arch', down, '梁下面那層', '站在這些梁底下看到的隔間'), R('mep-1', 'mep', down, '梁下面那層的水電', '')]
+    : [R('struct0', 'struct', floor, '腳下樓板', '柱、樓板開口、踩著的這片版'), R('struct1', 'struct', up, '頭頂的梁', '抬頭看到的梁和樓板'), k === 'arch' ? R('mep0', 'mep', floor, '水電消防', '') : R('arch0', 'arch', floor, '平面圖', '')];
+  return list.map(r => Object.assign(r, { d: r.f && plans().find(d => d.id !== p.id && kindOf(d) === r.kind && d.bldg === p.bldg && floorsOf(d).includes(r.f)) }));
+}
+async function link(q, p) {                                   // 確保兩張圖對準；圖換過新版就重對
+  const T = relTo(q.id, p.id), stale = [q, p].some(d => d.align && drawing(d.align.to) && d.align.files !== d.fileId + drawing(d.align.to).fileId);
+  if (T && !stale) return T;
+  const r = Core.autoAlign(await recog(p), await recog(q));
+  if (!r) return T;
+  await setAlign(q.id, p.id, r.m, `自動對準，對上 ${r.hits} 根柱子${r.unsure ? '（柱子排列很對稱，請看一下對不對）' : ''}`);
+  return relTo(q.id, p.id);
+}
+async function loadOver() {
+  V.over = [];
+  const p = drawing(S.cur.planId), want = S.over[kindOf(p)] || [], bad = [];
+  for (const r of roles(p, S.cur.floor)) {
+    if (!want.includes(r.id) || !r.d) continue;
+    try {
+      const T = await link(r.d, p);
+      if (!T) { bad.push(r.t); continue; }
+      const dc = await doc(r.d), q = await recog(r.d), L = Core.mul(Core.mul([1, 0, 0, 1, -V.dc.ox, -V.dc.oy], T), [1, 0, 0, 1, dc.ox, dc.oy]);
+      V.over.push({ d: r.d, dc, r: q, L, floor: r.f, role: r });
+    } catch (e) { console.warn(e); bad.push(r.t); }
+  }
+  // 建築平面圖上的柱通常沒寫編號：就算沒開套圖，也借腳下結構圖的柱號，讓柱點得到
+  V.ghost = null;
+  const g = kindOf(p) !== 'struct' && !V.over.some(o => o.role.id === 'struct0') && roles(p, S.cur.floor).find(r => r.id === 'struct0');
+  if (g && g.d) try { const T = await link(g.d, p); if (T) { const dc = await doc(g.d); V.ghost = { d: g.d, dc, r: await recog(g.d), L: Core.mul(Core.mul([1, 0, 0, 1, -V.dc.ox, -V.dc.oy], T), [1, 0, 0, 1, dc.ox, dc.oy]), floor: g.f, role: { id: 'ghost' } }; } } catch (e) { console.warn(e); }
+  if (bad.length) toast(`「${bad.join('、')}」對不準，請到套圖手動對準`);
+  $('#btnOver').classList.toggle('on', V.over.length > 0);
+}
+let warming = 0;
+async function warm() { const me = ++warming; for (const d of S.drawings) { if (d.type !== 'detail' || !d.ok) continue; await wait(60); if (me !== warming) return; try { await detIndex(d); } catch (e) { console.warn(e); } } }
+function rebuildMembers() {
+  const { bldg, floor, planId } = S.cur, dc = V.dc, keep = S.sel && S.sel.key, near50 = 50 * V.u;
+  const mv = (m, L) => { const k = Core.mScale(L), b = m.tb; return Object.assign({}, m, { poly: m.poly && m.poly.map(p => Core.mPt(L, ...p)), ring: m.ring && (([x, y]) => ({ x, y, r: m.ring.r * k }))(Core.mPt(L, m.ring.x, m.ring.y)), tb: b && Core.bboxOf([[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].flatMap(p => Core.mPt(L, ...p))) }); };
+  V.members = V.base.map(m => Object.assign({}, m, { planId, u: V.u }));
+  const n = V.members.length, cols = V.members.filter(m => m.cat === 'col').map(m => [Core.center(m), m.label]);
+  for (const o of [...V.over, V.ghost].filter(Boolean)) for (const m0 of o.r.members) {      // 疊上來那張的門窗、梁也能點；同一支柱只留一個
+    if (o.role.id === 'ghost' && m0.cat !== 'col') continue;
+    if (o.role.id === 'struct1' && m0.cat === 'col') continue;  // 頭頂那張圖上的柱是樓上的柱
+    const m = mv(m0, o.L), c = Core.center(m);
+    if (V.members.slice(0, n).some(b => b.cat === m.cat && o.floor === floor && (m.cat === 'col' || b.label === m.label) && (q => Math.hypot(q[0] - c[0], q[1] - c[1]) < near50)(Core.center(b)))) continue;
+    V.members.push(Object.assign(m, { planId: o.d.id, u: o.r.u, floor: o.floor, role: o.role.t }));
+  }
+  const layers = [{ id: planId, L: null, u: V.u, dc, floor }, ...V.over.map(o => ({ id: o.d.id, L: o.L, u: o.r.u, dc: o.dc, floor: o.floor }))];
+  for (const p of S.points) {
+    const o = p.bldg === bldg && layers.find(q => q.id === p.planId && q.floor === p.floor);
+    if (!o) continue;
+    const m = { cat: 'point', label: p.label, ax: p.x, ay: p.y, poly: null, ring: { x: p.x - o.dc.ox, y: p.y - o.dc.oy, r: 25 * o.u }, point: p, near: '', planId: o.id, u: o.u, floor: o.floor };
+    V.members.push(o.L ? mv(m, o.L) : m);
+  }
+  for (const m of V.members) {
+    if (!m.near && cols.length) { const c = Core.center(m); m.near = cols.reduce((b, q) => { const d = Math.hypot(q[0][0] - c[0], q[0][1] - c[1]); return !b || d < b[0] ? [d, q[1]] : b; }, null)[1]; }
+    // rx、ry 是原圖座標（存檔用）；x、y 換算到基準圖（比對用）
+    m.floor = m.floor || floor;
+    Object.assign(m, { bldg, rx: m.ax, ry: m.ay, rtol: 50 * m.u, key: [m.planId, m.floor, m.cat, m.label, Math.round(m.ax), Math.round(m.ay)].join() });
+    const q = proj({ planId: m.planId, x: m.rx, y: m.ry, tol: m.rtol }); m.x = q.x; m.y = q.y; m.tol = q.tol;
+  }
+  const fl = new Set(V.members.map(m => m.floor)), mine = groupsOf(r => r.bldg === bldg && fl.has(r.floor));
+  const by = new Map(); V.members.forEach(m => { const k = m.floor + '|' + m.cat + '|' + m.label; if (!by.has(k)) by.set(k, []); by.get(k).push(m); });
+  for (const q of mine) {                                     // 每組紀錄找最近的同編號構件
+    let b = null;
+    for (const m of by.get(q.floor + '|' + q.cat + '|' + q.label) || []) { const d = Math.hypot(m.x - q.x, m.y - q.y); if (d <= Math.max(m.tol, q.tol) && (!b || d < b[0])) b = [d, m]; }
+    if (b) { b[1].group = q; b[1].status = q.status; }
+  }
+  if (keep) S.sel = V.members.find(m => m.key === keep) || null;
+  progress();
+}
+function progress() {
+  const n = V.members.length, a = V.members.filter(m => m.status).length, f = V.members.filter(m => m.status === 'fail').length;
+  $('#prog').replaceChildren(...(S.cur ? [`已查 ${a}/${n}`, ...(f ? [' ', el('b', null, `未過 ${f}`)] : [])] : []));
+  const total = groupsOf().filter(q => q.status === 'fail').length, b = $('#failN');
+  b.hidden = !total; b.textContent = total;
+}
+
+/* ───────── 點選、面板 ───────── */
+async function tap(px) {
+  const w = toWorld(...px);
+  if (V.mode === 'pts') return V.onPt(w);
+  if (V.mode === 'point') return addPoint(w);
+  if (V.mode !== 'plan') return;
+  const hits = Core.pick(V.members, w[0], w[1], 16 * dpr() / V.cam.s);
+  if (!hits.length) { closePanel(); return; }
+  let m = hits[0];
+  if (hits.length > 1) {
+    m = await ask({ title: '這裡有好幾個，要查哪一個？', buttons: [...hits.slice(0, 8).map(h => ({ t: `${h.floor}　${catName(h.cat)}　${h.label}${h.role ? '（' + h.role + '）' : ''}`, v: h })), { t: '取消', v: null }] });
+    if (!m) return;
+  }
+  select(m);
+}
+function closePanel() { $('#panel').hidden = true; S.sel = null; redraw(true); }
+let armT;
+async function select(m, quiet) {
+  S.sel = m;
+  const p = $('#panel'), top = $('.scroll', p) ? $('.scroll', p).scrollTop : 0;
+  if (!quiet) { p.classList.add('arming'); clearTimeout(armT); armT = setTimeout(() => p.classList.remove('arming'), 380); } // 避免同一下連帶按到按鈕
+  const st = m.status, last = m.group && m.group.last, d = last && drawing(last.planId) || drawing(m.planId);
+  const by = el('input', { type: 'text', id: 'by', value: S.by, placeholder: '查驗人員姓名', autocomplete: 'off' }), note = el('textarea', { id: 'note', placeholder: '備註（可不填）', rows: 2 });
+  const slot = el('div', null, el('div', { class: 'none' }, m.cat === 'point' ? '自訂查驗點沒有詳圖' : '找詳圖中…'));
+  const ph = el('div');
+  p.replaceChildren(
+    el('div', { class: 'ph' }, el('div', null, el('h2', null, m.label), el('small', null, [m.bldg, m.floor + (m.role ? ' ' + m.role : ''), catName(m.cat), m.near && m.near !== m.label && '近 ' + m.near].filter(Boolean).join('・'))),
+      el('span', { class: 'tag ' + (st || '') }, st === 'pass' ? (m.group.hadFail ? '複查通過' : '通過') : st === 'fail' ? '未通過' : '未查驗'), el('button', { 'aria-label': '關閉', onclick: closePanel }, '✕')),
+    el('div', { class: 'scroll' }, last && st && last.fileId && last.fileId !== d.fileId ? el('div', { class: 'note' }, `這筆是用舊版圖（${last.rev}）查的，圖已經換成 ${revText(d)}，建議再看一次。`) : '',
+    m.guess ? el('p', { class: 'warn' }, '圖上沒標梁尺寸，範圍是猜的「?」') : '',
+    slot,
+    el('div', { class: 'row' }, by), el('div', { class: 'row' }, note),
+    el('div', { class: 'row' }, el('button', { id: 'shoot', onclick: () => $('#pickPhoto').click() }, '📷 拍照／選照片'), st ? el('button', { onclick: () => save('cancel') }, '取消查驗') : ''),
+    ph, history(m),
+    m.point ? el('button', { class: 'txt', onclick: () => delPoint(m) }, '刪除這個查驗點') : ''),
+    el('div', { class: 'row act' }, el('button', { class: 'ok big', onclick: () => save('pass') }, '✓ 通過'), el('button', { class: 'no big', onclick: () => save('fail') }, '✗ 未通過')));
+  p.hidden = false; $('.scroll', p).scrollTop = quiet ? top : 0;
+  keepVisible(m); redraw(true); showPhotos(m, ph);
+  if (m.cat !== 'point') { const list = await findDetails(m.cat, m.label, m.floor, m.bldg); if (S.sel === m) { await showDetail(slot, m, list, 0); if (S.sel === m && !quiet) { keepVisible(m); redraw(true); } } }   // 詳圖出來後面板會變高，再確認一次沒擋到
+}
+function keepVisible(m) {                                     // 不要讓面板蓋住點到的構件
+  const i = inset(), c = Core.center(m), q = toPx(...c), W = cv.width - i.r, H = cv.height - i.b, mg = 40 * dpr();
+  if (q[0] > mg && q[0] < W - mg && q[1] > mg + ($('#banner').hidden ? 0 : 50) && q[1] < H - mg) return;
+  V.cam.x = c[0] + (cv.width / 2 - W / 2) / V.cam.s; V.cam.y = c[1] - (cv.height / 2 - H / 2) / V.cam.s;
+}
+async function showDetail(slot, m, list, i) {
+  const frameBtn = el('button', { class: 'txt', onclick: () => startFrame(m) }, list.length ? '不對？自己框一個' : '自己框一個詳圖');
+  if (!list.length) { slot.replaceChildren(el('div', { class: 'none' }, `找不到 ${m.label} 在 ${m.floor} 的詳圖`), frameBtn); return; }
+  const e = list[i], dc = await doc(e.d), box = e.abs ? [e.abs[0] - dc.ox, e.abs[1] - dc.oy, e.abs[2] - dc.ox, e.abs[3] - dc.oy] : e.box;
+  const c = el('canvas'), dt = el('div', { class: 'dt', title: '點開放大', onclick: () => openDetail(e.d, dc, box) }, c);
+  const msg = e.from === 'link' ? (e.link.fileId === e.d.fileId ? '你手動框的詳圖' : '手動框選後圖已換新版，請核對位置') : e.from === 'none' ? '圖名沒寫樓層，請自行確認' : e.from === 'sheet' ? '依整張圖的樓層配對，請核對' : '自動配對，請核對';
+  slot.replaceChildren(dt, el('div', { class: 'cap' }, el('b', { class: 'warn' }, msg), el('span', null, `${e.d.name}（${revText(e.d)}）`),
+    list.length > 1 && el('button', { class: 'txt', onclick: () => showDetail(slot, m, list, (i + 1) % list.length) }, `換下一個（${i + 1}/${list.length}）`),
+    e.from === 'link' ? el('button', { class: 'txt', onclick: async () => { if (await sure('刪掉這個手動框選？', '刪掉後會改回自動配對。', '刪掉')) { await del('links', e.link.id); S.links = S.links.filter(l => l !== e.link); select(m, true); } } }, '刪掉重框') : frameBtn));
+  const k = dpr(); c.width = c.clientWidth * k; c.height = c.clientHeight * k;
+  const s = Math.min(c.width / (box[2] - box[0]), c.height / (box[3] - box[1])) / 1.06, x = c.getContext('2d', { alpha: false });
+  paint(x, dc, { x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2, s }, c.width, c.height, hiddenIn(dc, e.d));
+  const bw = (box[2] - box[0]) * s, bh = (box[3] - box[1]) * s;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = .86; x.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--card2');
+  x.beginPath(); x.rect(0, 0, c.width, c.height); x.rect((c.width - bw) / 2, (c.height - bh) / 2, bw, bh); x.fill('evenodd');
+}
+function leavePlan() { if (V.mode === 'plan' || V.mode === 'point') V.saved = { cam: { ...V.cam }, dc: V.dc, d: V.d, fitS: V.fitS, sel: S.sel }; $('#panel').hidden = true; }
+function backToPlan() {
+  const s = V.saved; V.mode = 'plan'; V.frame = null; V.frameDone = false; banner('');
+  if (!s) return;
+  V.dc = s.dc; V.d = s.d; V.fitS = s.fitS; V.cam = s.cam; V.snapCam = null; V.saved = null;
+  if (s.sel) { const m = V.members.find(x => x.key === s.sel.key); if (m) select(m); }
+  redraw(true);
+}
+function openDetail(d, dc, box) {
+  leavePlan(); V.mode = 'detail'; V.dc = dc; V.d = d; V.snapCam = null; cells(dc);
+  V.fitS = Math.min(cv.width / (dc.ex[2] - dc.ex[0]), cv.height / (dc.ex[3] - dc.ex[1]));
+  banner(d.name, el('button', { class: 'pri', onclick: backToPlan }, '← 回平面圖')); fit(box);
+}
+/* 手動框選：可以是「這個編號的詳圖」，也可以是「把一個檔案切成好幾張圖」 */
+async function startFrame(m) {
+  const pickable = S.drawings.filter(d => d.ok).sort((a, b) => (a.type === 'plan') - (b.type === 'plan'));
+  const d = await ask({ title: `${m.label} 的詳圖在哪張圖？`, buttons: [...pickable.map(d => ({ t: d.name, v: d })), { t: '取消', v: null }] });
+  if (!d) return;
+  await busy('讀圖中…'); const dc = await doc(d); await busy();
+  leavePlan(); frameOn(d, dc, `拖一個框，把 ${m.label} 的詳圖框起來（兩指縮放移動）`, async box => {
+    const pf = floorsOf(drawing(m.planId)), btns = [];
+    if (pf.length > 1) btns.push({ t: `${pf[0]} 到 ${pf[pf.length - 1]} 都用這個`, v: pf, k: 'pri' });
+    btns.push({ t: `只有 ${m.floor} 用`, v: [m.floor], k: btns.length ? '' : 'pri' }, { t: '重新框', v: null });
+    const floors = await ask({ title: `${m.label} 以後就用這個詳圖`, buttons: btns });
+    if (!floors) return false;
+    const old = S.links.filter(l => l.cat === m.cat && l.label === m.label && l.bldg === m.bldg && l.floors.some(f => floors.includes(f)));
+    const l = { id: uid(), cat: m.cat, label: m.label, bldg: m.bldg, floors, drawingId: d.id, fileId: d.fileId, box };
+    try { await tx('links', 'readwrite', st => { old.forEach(o => { const rest = o.floors.filter(f => !floors.includes(f)); if (rest.length) st.put(Object.assign(o, { floors: rest })); else st.delete(o.id); }); st.put(l); }); } catch (e) { saveFail(e); return false; }
+    S.links = await all('links'); toast('記住了'); return true;
+  }, backToPlan);
+}
+let onFrame, onFrameEnd;
+function frameOn(d, dc, text, cb, end) {
+  V.mode = 'frame'; V.dc = dc; V.d = d; V.frame = null; V.frameDone = false; V.snapCam = null; onFrame = cb; onFrameEnd = end; closeSheet();
+  $('#empty').hidden = true;
+  banner(text, el('button', { onclick: () => { V.frame = null; onFrameEnd(); } }, '取消')); fitAll();
+}
+async function framed() {
+  const [a, b, c, d] = V.frame, dc = V.dc, r = [Math.min(a, c) + dc.ox, Math.min(b, d) + dc.oy, Math.max(a, c) + dc.ox, Math.max(b, d) + dc.oy];
+  if ((r[2] - r[0]) * V.cam.s < 24 * dpr() || (r[3] - r[1]) * V.cam.s < 24 * dpr()) { V.frame = null; return; }
+  if (await onFrame(r)) { V.frame = null; onFrameEnd(); } else { V.frame = null; redraw(true); }
+}
+
+/* ───────── 查驗、照片 ───────── */
+const ACT = { pass: '通過', fail: '未通過', cancel: '取消查驗' };
+async function save(action) {
+  const m = S.sel, by = $('#by').value.trim(), note = $('#note').value.trim(), d = drawing(m.planId);
+  if (!by) { $('#by').scrollIntoView({ block: 'center' }); $('#by').focus(); toast('先填查驗人員姓名'); return; }
+  const r = { id: uid(), ts: new Date().toISOString(), bldg: m.bldg, floor: m.floor, cat: m.cat, label: m.label, planId: m.planId, x: m.rx, y: m.ry, tol: m.rtol, near: m.near, action, by, note, rev: revText(d), fileId: d.fileId, plan: d.name };
+  try { await put('records', r); } catch (e) { saveFail(e); return; }
+  S.records.push(r); if (by !== S.by) { S.by = by; kv('by', by); }
+  rebuildMembers();
+  toast(`${m.floor} ${m.label} ${ACT[action]}`);
+  if (action === 'pass') closePanel(); else if (S.sel) { await select(S.sel, true); if (action === 'fail') $('#shoot').scrollIntoView({ block: 'center' }); } // 沒過就直接帶到拍照
+}
+function history(m) {
+  if (!m.group) return '';
+  let failed = false;
+  const li = m.group.items.map(r => { const t = r.action === 'pass' && failed ? '複查通過' : ACT[r.action]; if (r.action === 'fail') failed = true; return el('li', null, el('b', null, t), `　${r.by}　`, el('time', null, when(r.ts)), r.note && el('div', null, r.note)); });
+  return el('ul', { class: 'hist' }, li.reverse());
+}
+const photosOf = q => S.photos.filter(p => Core.sameSpot(proj(p), q)).sort((a, b) => a.ts < b.ts ? -1 : 1);
+const urls = new Map();
+async function photoUrl(id) { if (!urls.has(id)) { const p = await get('photoData', id); if (!p) return ''; urls.set(id, URL.createObjectURL(new Blob([p.buf], { type: 'image/jpeg' }))); } return urls.get(id); }
+function showPhotos(m, box) {
+  const list = photosOf(m);
+  box.replaceChildren(list.length ? el('div', { class: 'photos' }, list.map(p => {
+    const img = el('img', { alt: '缺失照片', onclick: () => bigPhoto(p) }); photoUrl(p.id).then(u => { img.src = u; });
+    const upd = async () => { try { await put('photos', p); } catch (e) { saveFail(e); } };
+    return el('figure', null, img,
+      el('select', { 'aria-label': '照片類別', onchange: e => { p.kind = e.target.value; upd(); } }, ['缺失', '改善後', '一般'].map(k => el('option', { selected: k === p.kind }, k))),
+      el('input', { type: 'text', value: p.note, placeholder: '照片說明', onchange: e => { p.note = e.target.value.trim(); upd(); } }),
+      el('button', { onclick: async () => { if (!await sure('刪除這張照片？', '刪掉就救不回來了。', '刪除')) return; try { await tx(['photos', 'photoData'], 'readwrite', (a, b) => { a.delete(p.id); b.delete(p.id); }); } catch (e) { saveFail(e); return; } S.photos = S.photos.filter(x => x !== p); showPhotos(m, box); } }, '刪除'));
+  })) : '');
+}
+async function bigPhoto(p) { const u = await photoUrl(p.id); ask({ title: p.note || p.kind, body: el('img', { src: u, style: 'width:100%;border-radius:10px', alt: '照片' }), buttons: [{ t: '關閉', v: 0, k: 'pri' }] }); }
+async function shrink(blob, max, q) {
+  let src;
+  try { src = await createImageBitmap(blob, { imageOrientation: 'from-image' }); }
+  catch (e) { src = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('這個照片格式讀不到，請改用 JPG')); i.src = URL.createObjectURL(blob); }); }
+  const k = Math.min(1, max / Math.max(src.width, src.height)), c = el('canvas', { width: Math.max(1, Math.round(src.width * k)), height: Math.max(1, Math.round(src.height * k)) });
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  const b = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
+  if (!b) throw new Error('照片轉檔失敗');
+  return { buf: await b.arrayBuffer(), w: c.width, h: c.height };
+}
+$('#pickPhoto').onchange = async e => {
+  const files = [...e.target.files], m = S.sel; e.target.value = '';
+  if (!files.length || !m) return;
+  const note = $('#note').value, by = $('#by').value;
+  await busy('存照片中…');
+  let n = 0;
+  for (const f of files) {
+    try {
+      const { buf, w, h } = await shrink(f, 1600, .8);
+      const p = { id: uid(), ts: new Date().toISOString(), bldg: m.bldg, floor: m.floor, cat: m.cat, label: m.label, planId: m.planId, x: m.rx, y: m.ry, tol: m.rtol, near: m.near, kind: m.status === 'pass' ? (m.group.hadFail ? '改善後' : '一般') : '缺失', note: '', w, h };
+      await tx(['photos', 'photoData'], 'readwrite', (a, b) => { a.put(p); b.put({ id: p.id, buf }); });
+      S.photos.push(p); n++;
+    } catch (x) { await busy(); await saveFail(x); }
+  }
+  await busy();
+  if (n) toast(`存好 ${n} 張照片`);
+  if (S.sel === m) { await select(m, true); $('#note').value = note; $('#by').value = by; }
+};
+
+/* 自訂查驗點：沒有編號的東西（水電、消防、開口…）也能查 */
+function pointMode() { if (!S.cur) return; if (V.mode !== 'plan') backToPlan(); closePanel(); V.mode = 'point'; banner('點一下圖面，在那個位置加一個查驗點', el('button', { onclick: () => { V.mode = 'plan'; banner(''); } }, '取消')); }
+async function addPoint(w) {
+  const n = S.points.filter(p => p.bldg === S.cur.bldg && p.floor === S.cur.floor).length + 1;
+  const label = await ask({ title: '這個查驗點叫什麼？', input: { value: '查驗點' + n, hint: '例如：消防箱1、給水管套管' }, buttons: [{ t: '加入', v: true, k: 'pri' }, { t: '取消', v: null }] });
+  V.mode = 'plan'; banner('');
+  if (!label) return;
+  const p = { id: uid(), ...S.cur, label, x: w[0] + V.dc.ox, y: w[1] + V.dc.oy };
+  try { await put('points', p); } catch (e) { saveFail(e); return; }
+  S.points.push(p); rebuildMembers(); select(V.members.find(m => m.point === p));
+}
+async function delPoint(m) {
+  if (!await sure('刪除這個查驗點？', m.group ? '圖上的點會消失，但已經記下的查驗紀錄會留著。' : '', '刪除')) return;
+  await del('points', m.point.id); S.points = S.points.filter(p => p !== m.point); closePanel(); rebuildMembers(); redraw(true);
+}
+
+/* ───────── 匯入圖檔 ───────── */
+const readBuf = f => f.arrayBuffer();
+const gz = (u8, dir) => new Response(new Blob([u8]).stream().pipeThrough(dir === 'in' ? new DecompressionStream('gzip') : new CompressionStream('gzip'))).arrayBuffer().then(b => new Uint8Array(b));
+const fromSheet = (q, f, src, pre) => {
+  const d = { id: q.id, src, fileId: uid(), fileName: f, name: q.name, sheet: q.title, type: q.type, kind: q.kind, bldg: q.bldg, floors: q.floors, rev: q.rev, unit: 'auto', importedAt: new Date().toISOString(), history: [], ok: false };
+  if (pre) for (const k of ['name', 'type', 'kind', 'bldg', 'floors', 'rev', 'unit', 'align']) if (pre[k] !== undefined) d[k] = pre[k];
+  return d;
+};
+async function importFiles(files) {
+  const packs = [], dxfs = [];
+  for (const f of files) { const h = new Uint8Array(await f.slice(0, 2).arrayBuffer()); (h[0] === 0x1f && h[1] === 0x8b ? packs : dxfs).push(f); }
+  for (const f of packs) await importPack(f);
+  if (dxfs.length) await importDxf(dxfs);
+}
+async function importDxf(files) {
+  const added = [], errs = [];
+  let all = null;
+  for (const [n, f] of files.entries()) {
+    await busy(`讀取 ${n + 1}/${files.length}　${f.name}`);
+    try {
+      const old = S.drawings.find(d => d.fileName === f.name);
+      if (old) {
+        let a = all;
+        if (!a) { await busy(); a = await ask({ title: '這個檔名已經匯入過', text: f.name, buttons: [{ t: '換成新版（紀錄和設定都保留）', v: 'new', k: 'pri' }, ...(files.length > 1 ? [{ t: '後面重複的也都換成新版', v: 'all' }] : []), { t: '跳過', v: 'skip' }] }); if (a === 'all') all = a = 'new'; }
+        if (a === 'new') { await busy('換新版中…'); await replaceFile(old, f); }
+        continue;
+      }
+      const src = uid(), qs = Core.sheetsOf(Core.load(await readBuf(f)), f.name), mine = qs.map(q => fromSheet(q, f.name, src, S.preset && S.preset.drawings.find(p => p.id === q.id)));
+      await tx(['files', 'drawings'], 'readwrite', (a, b) => mine.forEach((d, i) => { a.put({ id: d.fileId, name: f.name, pack: Core.packDoc(qs[i].doc) }); b.put(d); }));
+      S.drawings.push(...mine); added.push(...mine);
+    } catch (e) { console.error(e); errs.push(f.name + '：' + (e.name === 'QuotaExceededError' ? '這台裝置空間不夠' : e.message)); }
+  }
+  if (added.length) { await busy('分析圖層中…'); await guess(added); }
+  await busy();
+  if (errs.length) await alertBox('有圖檔沒匯入', errs.join('\n\n'));
+  if (added.length) { closePanel(); settings('files'); }
+  refreshTop(); keepData();
+}
+const keepData = () => { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); };
+/* 圖包：一個檔裝好所有圖和設定，在電腦整理好，手機匯入一次就能用 */
+async function importPack(f) {
+  await busy('打開圖包…');
+  try {
+    const { meta, files } = Core.splitPack(await gz(new Uint8Array(await readBuf(f)), 'in')), data = new Map(files.map(x => [x.id, x.data])), up = [], gone = [];
+    for (const n of meta.drawings) {
+      const o = drawing(n.id), fresh = !o || o.fileId !== n.fileId;
+      if (o && fresh) gone.push(o.fileId);
+      up.push(Object.assign({}, n, { ok: true, history: o ? (fresh ? [...o.history, { fileName: o.fileName, rev: revText(o), importedAt: o.importedAt }] : o.history) : n.history || [] }));
+    }
+    await tx(['files', 'drawings', 'idx'], 'readwrite', (a, b, c) => { gone.forEach(id => a.delete(id)); up.forEach(d => { a.put({ id: d.fileId, name: d.fileName, pack: data.get(d.fileId) }); b.put(d); }); (meta.idx || []).forEach(x => c.put(x)); });
+    for (const d of up) { const o = drawing(d.id); if (o) Object.assign(o, d); else S.drawings.push(d); }
+    if (S.cats.every(c => !c.layers.length)) S.cats = meta.cats;
+    else for (const n of meta.cats) { const o = S.cats.find(c => c.id === n.id); if (!o) S.cats.push(n); else { o.layers = [...new Set([...o.layers, ...n.layers])]; o.prefixes = [...new Set([...o.prefixes, ...n.prefixes])]; } }
+    await kv('cats', S.cats); if (meta.over && !Object.keys(S.over).length) { S.over = meta.over; await kv('over', S.over); }
+    recogs.clear(); idxs.clear(); docs.clear(); V.fileId = null;
+    await busy(); toast(`匯入 ${up.length} 張圖`); closeSheet(); keepData();
+    const fs = floorList(), c = S.cur && fs.find(x => x.bldg === S.cur.bldg && x.floor === S.cur.floor) ? S.cur : fs[0];
+    if (c) await go(c.bldg, c.floor, c.planId); else refreshTop();
+  } catch (e) { console.error(e); await busy(); alertBox('圖包沒有匯入', e.name === 'QuotaExceededError' ? '這台裝置空間不夠。' : e.message); }
+}
+async function exportPack() {
+  if (!await sure('匯出圖包？', '圖包裡有圖面內容。請只傳給可以看這些圖的人，不要放到公開網站。', '匯出', 'pri')) return;
+  await busy('打包中…');
+  try {
+    const files = [];
+    for (const d of S.drawings) { const f = await get('files', d.fileId); files.push({ id: d.fileId, data: f.pack || Core.packDoc(await doc(d)) }); }
+    const out = await gz(Core.joinPack({ v: 1, ts: new Date().toISOString(), cats: S.cats, over: S.over, drawings: S.drawings.map(({ region, ...d }) => d), idx: await all('idx') }, files), 'out');
+    await busy(); await deliver(`工地圖包_${stamp()}.sitepack`, [out], 'application/octet-stream');
+  } catch (e) { console.error(e); await busy(); alertBox('圖包沒有做成功', e.message); }
+}
+async function guess(list) {                                  // 只補「還沒設定到」的圖層，不動使用者改過的
+  let ch = false;
+  if (S.preset && S.cats.every(c => !c.layers.length)) { S.cats = S.preset.cats; ch = true; }
+  for (const d of list) {
+    if (d.type !== 'plan') continue;
+    const dc = await doc(d), q = Core.guessLayers(dc, S.cats, kindOf(d));
+    for (const c of S.cats) if (!c.layers.some(l => l in dc.layers)) for (const l of q.layers[c.id] || []) { c.layers.push(l); ch = true; }
+  }
+  if (ch) await kv('cats', S.cats);
+}
+async function replaceFile(d, f) {                            // 換新版：同一個檔案來的每張圖，各自找新檔裡同圖名、同樓層的那張
+  const group = S.drawings.filter(x => (x.src || x.fileId) === (d.src || d.fileId)), news = Core.sheetsOf(Core.load(await readBuf(f)), f.name), now = new Date().toISOString(), upd = [], src = uid(), lost = [];
+  const score = (o, n) => (o.floors.join() === n.floors.join() ? 4 : 0) + ((o.sheet || o.name) === n.title ? 4 : 0) + (o.type === n.type ? 1 : 0) + (kindOf(o) === n.kind ? 1 : 0);
+  for (const o of group) {
+    const n = news.slice().sort((a, b) => score(o, b) - score(o, a))[0];
+    if (!n || (score(o, n) < 4 && !(group.length === 1 && news.length === 1))) { lost.push(o.name); continue; }
+    news.splice(news.indexOf(n), 1);
+    upd.push([o, Object.assign({}, o, { src, fileId: uid(), fileName: f.name, sheet: n.title, rev: Core.parseRev(f.name.replace(/\.[^.]+$/, '')) || n.rev, importedAt: now, region: undefined, history: [...o.history, { fileName: o.fileName, rev: revText(o), importedAt: o.importedAt }] }), n]);
+  }
+  if (!upd.length) throw new Error('新檔案裡找不到對應的圖（圖名和樓層都不同）');
+  const extra = news.filter(n => !drawing(n.id)).map(n => [n, fromSheet(n, f.name, src)]);
+  await tx(['files', 'drawings'], 'readwrite', (a, b) => { upd.forEach(([o, n, q]) => { a.delete(o.fileId); a.put({ id: n.fileId, name: f.name, pack: Core.packDoc(q.doc) }); b.put(n); }); extra.forEach(([q, n]) => { a.put({ id: n.fileId, name: f.name, pack: Core.packDoc(q.doc) }); b.put(n); }); });
+  upd.forEach(([o, n]) => { docs.delete(o.fileId); Object.assign(o, n); }); S.drawings.push(...extra.map(x => x[1]));
+  recogs.clear(); idxs.clear(); V.fileId = null;
+  await guess(upd.map(x => x[0]).concat(extra.map(x => x[1]))); await busy();
+  toast(`換好 ${upd.length} 張`);
+  if (lost.length) await alertBox('有幾張在新檔案裡找不到', '這幾張還是舊的：\n' + lost.join('\n'));
+}
+$('#pickDxf').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) importFiles(f); };
+let replacing;
+$('#pickNew').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f || !replacing) return;
+  await busy('換新版中…');
+  try { await replaceFile(replacing, f); } catch (x) { await busy(); await alertBox('沒有換成功，還是舊的圖', x.message); return; }
+  await busy(); settings('files'); if (S.cur) V.fileId = null;
+};
+
+/* ───────── 設定 ───────── */
+function closeSheet() { $('#sheet').hidden = true; $('#sheet').replaceChildren(); }
+function sheet(title, onclose, ...kids) { const s = $('#sheet'); s.hidden = false; s.replaceChildren(el('header', null, el('h2', null, title), el('button', { class: 'pri', onclick: onclose }, '完成')), ...kids); }
+let tab = 'files';
+async function leaveSettings() {
+  const un = S.drawings.filter(d => !d.ok);
+  if (un.length) {
+    if (!await ask({ title: `還有 ${un.length} 張圖沒確認`, text: '請先看過每張圖的「平面／詳圖」和「樓層」對不對。都對的話按確認就能開始用。', buttons: [{ t: '都看過了，確認', v: true, k: 'pri' }, { t: '回去檢查', v: false }] })) return;
+    un.forEach(d => { d.ok = true; }); await tx('drawings', 'readwrite', st => un.forEach(d => st.put(d)));
+  }
+  closeSheet();
+  const fs = floorList(), c = S.cur && fs.find(f => f.bldg === S.cur.bldg && f.floor === S.cur.floor) ? S.cur : fs[0];
+  if (c) await go(c.bldg, c.floor, c.planId, V.d && V.d.id === c.planId); else { S.cur = null; V.dc = null; V.members = []; refreshTop(); progress(); }
+}
+async function settings(t) {
+  tab = t || tab;
+  if (V.mode !== 'plan') backToPlan();
+  const body = el('div', { class: 'body' }), names = { files: '圖檔', cats: '認構件', data: '資料與備份', about: '使用聲明' };
+  sheet('設定', leaveSettings, el('div', { class: 'tabs' }, Object.entries(names).map(([k, v]) => el('button', { class: k === tab ? 'on' : '', onclick: () => settings(k) }, v))), body);
+  ({ files: tabFiles, cats: tabCats, data: tabData, about: tabAbout })[tab](body);
+}
+function tabFiles(body) {
+  const un = S.drawings.filter(d => !d.ok), groups = [['struct', '結構平面圖'], ['arch', '平面圖'], ['mep', '水電消防圖'], ['detail', '詳圖（配筋、門窗）']];
+  const gOf = d => d.type === 'detail' ? 'detail' : kindOf(d), sortKey = (a, b) => gOf(a) === 'detail' ? a.name.localeCompare(b.name, 'zh-Hant', { numeric: true }) : a.bldg.localeCompare(b.bldg) || Core.floorOrd(a.floors[0] || '') - Core.floorOrd(b.floors[0] || '');
+  const dup = []; for (const k of ['struct', 'arch']) { const m = new Map(); for (const d of S.drawings) if (d.type === 'plan' && kindOf(d) === k) for (const f of d.floors) { const q = d.bldg + f; if (m.has(q)) dup.push(`${f}：「${m.get(q).name}」和「${d.name}」`); else m.set(q, d); } }
+  body.append(un.length ? el('div', { class: 'note' }, `有 ${un.length} 張圖等你確認。下面是工具猜的，請看平面圖的樓層對不對，沒問題就按右上角「完成」。`) : '',
+    dup.length ? el('div', { class: 'note' }, el('b', { class: 'warn' }, '同一層有兩張同類的圖，可能新舊版混在一起，請移除舊的：'), dup.slice(0, 6).map(x => el('div', null, x)), dup.length > 6 ? `…共 ${dup.length} 處` : '') : '',
+    el('button', { class: 'pri big', style: 'width:100%;margin-bottom:12px', onclick: () => $('#pickDxf').click() }, '＋ 匯入圖包或 DXF'));
+  for (const [k, title] of groups) {
+    const list = S.drawings.filter(d => gOf(d) === k).sort(sortKey);
+    if (!list.length) continue;
+    const box = el('div'), fill = q => box.replaceChildren(...list.filter(d => !q || (d.name + d.fileName + d.floors).toLowerCase().includes(q.toLowerCase())).slice(0, 80).map(fileRow));
+    body.append(el('h3', { style: 'margin:18px 0 8px' }, `${title}　${list.length} 張`), list.length > 30 ? el('input', { type: 'text', placeholder: '找圖號，例如 S3-076', style: 'margin-bottom:8px', oninput: e => fill(e.target.value.trim()) }) : '', box, list.length > 80 ? el('p', { style: 'color:var(--mut);font-size:14px' }, '只列前 80 張，其他用上面的搜尋找。') : '');
+    fill('');
+  }
+}
+const floorText = d => { const f = d.floors; return f.length > 2 && Core.parseFloors(f[0] + '~' + f[f.length - 1]).join() === f.join() ? f[0] + '~' + f[f.length - 1] : f.join('、'); };
+function fileRow(d) {
+  const det = el('details', { class: 'card' }, el('summary', { class: 'sum' }, el('div', null, el('b', null, d.name), el('small', null, [d.bldg, floorText(d) || (d.type === 'plan' ? '沒有樓層' : ''), d.rev, d.ok ? '' : '待確認'].filter(Boolean).join('・')))));
+  det.addEventListener('toggle', () => { if (det.open && det.children.length === 1) det.append(fileCard(d)); });
+  return det;
+}
+function fileCard(d) {
+  const save = async () => { try { await put('drawings', d); } catch (e) { saveFail(e); } }, show = el('p');
+  const fl = () => { show.textContent = d.floors.length ? '共 ' + d.floors.length + ' 層：' + d.floors.join('、') : d.type === 'plan' ? '沒有樓層，會歸在「未分樓層」' : '沒寫樓層：會看每個詳圖的圖名'; };
+  fl();
+  const inp = (k, hint, set) => el('input', { type: 'text', value: k, placeholder: hint, onchange: async e => { set(e.target.value.trim()); await save(); fl(); } });
+  const type = d.type === 'detail' ? 'detail' : kindOf(d);
+  return el('div', null, el('p', null, '檔案：' + d.fileName),
+    el('div', { class: 'grid' },
+      el('label', { class: 'f' }, '這是什麼圖', el('select', { onchange: async e => { const v = e.target.value; d.type = v === 'detail' ? 'detail' : 'plan'; if (v !== 'detail') d.kind = v; await save(); if (d.type === 'plan') await guess([d]); settings('files'); } }, [...Object.entries(KINDS), ['detail', '詳圖（配筋、門窗）']].map(([k, v]) => el('option', { value: k, selected: type === k }, v)))),
+      el('label', { class: 'f' }, '樓層', inp(floorText(d), '例如 3F~5F', v => { d.floors = Core.parseFloors(v); })),
+      el('label', { class: 'f' }, '棟別（沒分棟就空白）', inp(d.bldg, '例如 A棟', v => { d.bldg = v; })),
+      el('label', { class: 'f' }, '圖面版次', inp(d.rev, '例如 V3 或日期', v => { d.rev = v; })),
+      d.type === 'plan' && el('label', { class: 'f' }, '圖面單位', el('select', { onchange: async e => { d.unit = e.target.value; await save(); } }, [['auto', '自動判斷'], ['cm', '公分'], ['mm', '公釐'], ['m', '公尺']].map(([k, v]) => el('option', { value: k, selected: d.unit === k }, v))))),
+    show, d.history.length ? el('p', null, '換過的舊版：' + d.history.map(h => h.rev).join(' → ')) : '',
+    el('div', { class: 'row' }, el('button', { onclick: () => { replacing = d; $('#pickNew').click(); } }, '換新版'), el('button', { onclick: () => cut(d) }, '切圖'),
+      el('button', { onclick: async () => {
+        if (!await sure('移除這張圖？', d.name + '\n\n查驗紀錄和照片會留著，重新匯入同一張圖就會再對上。', '移除')) return;
+        await tx(['files', 'drawings', 'idx'], 'readwrite', (a, b, c) => { a.delete(d.fileId); b.delete(d.id); c.delete(d.id); });
+        S.drawings = S.drawings.filter(x => x !== d); settings('files');
+      } }, '移除')));
+}
+async function cut(d) {                                       // 一個檔案裡放好幾張圖、但自動沒拆開時用
+  await busy('讀圖中…'); const dc = await doc(d); await busy();
+  leavePlan(); frameOn(d, dc, '拖一個框，把要獨立出來的那張圖框起來', async region => {
+    const sub = Core.subDoc(dc, region), q = Core.guessDrawing(sub, d.fileName), name = await ask({ title: '這張圖叫什麼？', input: { value: q.title }, buttons: [{ t: '加入', v: true, k: 'pri' }, { t: '重新框', v: null }] });
+    if (!name) return false;
+    const n = Object.assign({}, d, { id: Core.hash(d.fileName + '|' + region.map(Math.round)), fileId: uid(), src: uid(), name, sheet: q.title, type: q.type, kind: q.kind, floors: q.floors, bldg: q.bldg || d.bldg, region: undefined, align: undefined, ok: false });
+    try { await tx(['files', 'drawings'], 'readwrite', (a, b) => { a.put({ id: n.fileId, name: d.fileName, pack: Core.packDoc(sub) }); b.put(n); }); } catch (e) { saveFail(e); return false; }
+    S.drawings = S.drawings.filter(x => x.id !== n.id).concat(n); await guess([n]); return true;
+  }, () => { backToPlan(); refreshTop(); settings('files'); });
+}
+const MODES = { outline: '封閉外框（柱）', parallel: '一對平行線（梁）', group: '相連的線段（門窗）', ring: '只圈編號' };
+async function tabCats(body) {
+  const lay = new Map();
+  await busy('讀圖層中…');
+  for (const d of S.drawings.filter(d => d.type === 'plan')) { try { const dc = await doc(d); for (const l in dc.layers) { const o = lay.get(l) || { n: 0, c: dc.layers[l].color }; o.n += dc.layers[l].count; lay.set(l, o); } } catch (e) { console.warn(e); } }
+  await busy();
+  const save = () => kv('cats', S.cats).catch(saveFail);
+  body.append(el('div', { class: 'note' }, '每家事務所的圖層名稱都不同。勾選畫柱、梁、門窗「線條」的圖層，再按最下面「檢查認得對不對」。'));
+  for (const c of S.cats) {
+    const open = el('details', { open: !c.layers.length }, el('summary', { class: 'sum' }, '畫在哪些圖層：' + (c.layers.join('、') || '還沒選')),
+      el('div', { class: 'lays' }, [...lay].sort((a, b) => c.layers.includes(b[0]) - c.layers.includes(a[0]) || b[1].n - a[1].n).map(([l, o]) => el('label', null,
+        el('input', { type: 'checkbox', checked: c.layers.includes(l), onchange: e => { c.layers = e.target.checked ? [...c.layers, l] : c.layers.filter(x => x !== l); save(); $('summary', open).textContent = '畫在哪些圖層：' + (c.layers.join('、') || '還沒選'); } }), el('span', null, l), el('small', null, o.n + ' 個')))));
+    body.append(el('div', { class: 'card' }, el('h3', null, c.name), el('div', { class: 'grid' },
+      el('label', { class: 'f' }, '名稱', el('input', { type: 'text', value: c.name, onchange: e => { c.name = e.target.value.trim() || c.name; save(); } })),
+      el('label', { class: 'f' }, '編號開頭（用逗號隔開，分大小寫）', el('input', { type: 'text', value: c.prefixes.join(', '), onchange: e => { c.prefixes = e.target.value.split(/[,，、\s]+/).filter(Boolean); save(); } })),
+      el('label', { class: 'f' }, '怎麼找範圍', el('select', { onchange: e => { c.mode = e.target.value; save(); settings('cats'); } }, Object.entries(MODES).map(([k, v]) => el('option', { value: k, selected: c.mode === k }, v))))),
+      c.mode !== 'ring' && open,
+      !['col', 'beam', 'door'].includes(c.id) && el('button', { class: 'txt', onclick: async () => { if (await sure('刪除這個類別？', c.name + '（已記的紀錄會留著）', '刪除')) { S.cats = S.cats.filter(x => x !== c); save(); settings('cats'); } } }, '刪除這個類別')));
+  }
+  const out = el('div');
+  body.append(el('div', { class: 'row', style: 'margin-bottom:14px' }, el('button', { onclick: async () => {
+    const n = await ask({ title: '新增一種構件', text: '例如：版（S）、剪力牆（SW）、消防箱（FH）。先取名字，編號開頭等一下再填。', input: { hint: '名稱' }, buttons: [{ t: '新增', v: true, k: 'pri' }, { t: '取消', v: null }] });
+    if (n) { S.cats.push({ id: 'c' + uid().slice(0, 8), name: n, mode: 'ring', prefixes: [], layers: [] }); save(); settings('cats'); }
+  } }, '＋ 新增類別'), el('button', { class: 'pri', onclick: () => report(out) }, '檢查認得對不對')), out);
+}
+async function report(out) {
+  out.replaceChildren(); await busy('檢查中…');
+  try {
+    for (const d of S.drawings.filter(d => d.type === 'plan')) {
+      const r = await recog(d), card = el('div', { class: 'card' }, el('h3', null, d.name), el('p', null, `單位判斷：${{ cm: '公分', mm: '公釐', m: '公尺' }[r.unit]}`));
+      for (const c of S.cats) {
+        const q = r.report.cats[c.id];
+        if (q && q.total) card.append(el('p', null, el('b', null, `${c.name} ${q.total} 個`), `：${q.shaped} 個框到範圍${q.guess ? `（其中 ${q.guess} 個沒標尺寸，是猜的）` : ''}`, q.rings.length ? `；${q.rings.length} 個只能圈編號：${[...new Set(q.rings)].slice(0, 20).join('、')}` : ''));
+      }
+      if (r.report.orphans.length) card.append(el('p', { class: 'warn' }, `有 ${r.report.orphans.length} 個外框找不到編號（${[...new Set(r.report.orphans.map(o => catName(o.cat)))].join('、')}）`));
+      if (!r.members.length) card.append(el('p', { class: 'warn' }, '一個都沒認出來：請檢查「編號開頭」，或圖上的字是不是已經變成線條。'));
+      const labels = [...new Map(r.members.map(m => [m.cat + '|' + m.label, m])).values()].sort((a, b) => a.cat.localeCompare(b.cat) || a.label.localeCompare(b.label, 'en', { numeric: true })), fs = floorsOf(d);
+      const rows = [];
+      for (const m of labels) { const tds = []; for (const f of fs) { const q = await findDetails(m.cat, m.label, f, d.bldg, true); tds.push(!q.length ? el('td', { class: 'x' }, '✗') : q[0].from === 'none' ? el('td', { class: 'q' }, '?') : el('td', { class: 'y' }, '✓')); } rows.push(el('tr', null, el('th', null, m.label), tds)); }
+      if (rows.length) card.append(el('p', null, '詳圖配對：✓ 找到　? 圖名沒寫樓層　✗ 找不到'), el('div', { class: 'tw' }, el('table', null, el('tr', null, el('th', null, '編號'), fs.map(f => el('th', null, f))), rows)));
+      out.append(card);
+    }
+  } catch (e) { console.error(e); alertBox('檢查到一半出錯', e.message); }
+  await busy(); out.scrollIntoView({ behavior: 'smooth' });
+}
+async function tabData(body) {
+  const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
+  body.append(
+    el('div', { class: 'note' }, '資料只存在這台裝置的瀏覽器。清除瀏覽器資料、換手機都會不見，建議每天收工匯出一次備份。'),
+    el('div', { class: 'card' }, el('h3', null, '目前有'), el('p', null, `${S.records.length} 筆查驗動作、${S.photos.length} 張照片、${S.drawings.length} 張圖${est ? `，用掉約 ${(est.usage / 1048576).toFixed(1)} MB` : ''}`)),
+    el('div', { class: 'card' }, el('h3', null, '備份'), el('p', null, '備份檔裡有紀錄、照片和設定，不含圖面。匯入時會和現有的合併，不會蓋掉。'), el('div', { class: 'row' }, el('button', { class: 'pri', onclick: backup }, '匯出備份檔'), el('button', { onclick: () => $('#pickBackup').click() }, '匯入備份檔'))),
+    S.drawings.length ? el('div', { class: 'card' }, el('h3', null, '圖包'), el('p', null, '把這台裝置上的圖和設定裝成一個檔，另一支手機匯入一次就能用。裡面有圖面內容，請小心保管。'), el('div', { class: 'row' }, el('button', { onclick: exportPack }, '匯出圖包'))) : '',
+    el('div', { class: 'card' }, el('h3', null, '畫面'), el('div', { class: 'seg' }, [[false, '深色底'], [true, '白底（大太陽下）']].map(([k, v]) => el('button', { class: S.light === k ? 'on' : '', onclick: () => { S.light = k; kv('light', k); theme(); settings('data'); } }, v)))),
+    el('div', { class: 'card' }, el('h3', null, '清空'), el('p', null, '換新案子時用。請先匯出備份。'), el('div', { class: 'row' },
+      el('button', { onclick: async () => { if (await sure('清空所有查驗紀錄和照片？', `會刪掉 ${S.records.length} 筆紀錄、${S.photos.length} 張照片。圖和設定會留著。\n\n刪掉就救不回來了。`, '全部刪掉')) { await wipe(['records', 'photos', 'photoData', 'points']); settings('data'); } } }, '清空紀錄'),
+      el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片全部刪掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'over', 'preset'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
+}
+async function wipe(stores) { await tx(stores, 'readwrite', (...st) => { st.forEach(s => s.clear()); }); if (stores.includes('records')) { S.records = []; S.photos = []; S.points = []; if (V.dc && S.cur) rebuildMembers(); } }
+function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '不會。這個網頁沒有上傳功能，也設定成讓瀏覽器禁止它連到任何外部網站。沒有網路也能用。'))); }
+const theme = () => { document.documentElement.classList.toggle('light', S.light); V.snapCam = null; redraw(true); };
+
+/* ───────── 清單、圖層 ───────── */
+function listView(kind = 'fail') {
+  const all = groupsOf(), K = { fail: ['未通過', q => q.status === 'fail'], fixed: ['複查通過', q => q.status === 'pass' && q.hadFail], all: ['全部已查', q => q.status] };
+  const list = all.filter(K[kind][1]), body = el('div', { class: 'body' });
+  sheet('缺失清單', closeSheet, el('div', { class: 'tabs' }, Object.entries(K).map(([k, [t, f]]) => el('button', { class: k === kind ? 'on' : '', onclick: () => listView(k) }, `${t}（${all.filter(f).length}）`))), body);
+  if (!list.length) body.append(el('div', { class: 'none' }, kind === 'fail' ? '目前沒有未通過的項目' : '還沒有紀錄'));
+  for (const q of list) {
+    const ph = photosOf(q), img = ph.length ? el('img', { alt: '' }) : ''; if (img) photoUrl(ph[0].id).then(u => { img.src = u; });
+    body.append(el('button', { class: 'item', onclick: async () => {
+      closeSheet(); const pl = plans().filter(d => d.bldg === q.bldg && floorsOf(d).includes(q.floor)).sort((a, b) => (b.id === q.last.planId) - (a.id === q.last.planId))[0];
+      if (!pl) { alertBox('這一層的平面圖不在了', '紀錄還在，重新匯入平面圖就能在圖上看到。'); return; }
+      await go(q.bldg, q.floor, pl.id);
+      const m = V.members.find(m => m.group && m.group.items.some(i => i.id === q.last.id));
+      if (!m) { alertBox('圖上找不到這個位置', '可能換了新版圖，或構件設定改過。'); return; }
+      const c = Core.center(m), r = 350 * V.u; fit([c[0] - r, c[1] - r, c[0] + r, c[1] + r]); select(m);
+    } }, img, el('div', null, el('b', null, `${q.bldg} ${q.floor}　${q.label}`), el('small', null, `近 ${q.near || '—'}・${q.last.by}・${when(q.last.ts)}${ph.length ? '・' + ph.length + ' 張照片' : ''}`), q.note && el('small', null, q.note)), el('span', { class: 'tag ' + q.status }, q.status === 'fail' ? '未通過' : q.hadFail ? '複查通過' : '通過')));
+  }
+}
+function layersView() {
+  if (!V.dc) return;
+  const part = (d, dc) => {
+    const h = S.hidden[d.id] = S.hidden[d.id] || {}, off = hiddenIn(dc, d);
+    return [V.over.length ? el('h3', null, d.name) : '', el('div', { class: 'lays', style: 'max-height:none;margin-bottom:16px' }, Object.entries(dc.layers).sort((a, b) => b[1].count - a[1].count).map(([l, o]) => el('label', null, el('input', { type: 'checkbox', checked: !off(l), onchange: e => { h[l] = !e.target.checked; } }), el('span', null, l), el('small', null, o.count + ' 個'))))];
+  };
+  sheet('顯示哪些圖層', () => { closeSheet(); kv('hidden', S.hidden); redraw(true); }, el('div', { class: 'body' }, part(V.d, V.dc), V.mode === 'plan' ? V.over.map(o => part(o.d, o.dc)) : ''));
+}
+
+/* ───────── 套圖 ───────── */
+const cm = v => (Math.abs(v) < .05 ? 0 : v).toFixed(1).replace(/\.0$/, '');
+async function overView() {
+  if (!S.cur || !V.dc) return;
+  if (V.mode !== 'plan') backToPlan();
+  closePanel();
+  const p = drawing(S.cur.planId), k = kindOf(p), body = el('div', { class: 'body' });
+  sheet('套圖', async () => { closeSheet(); await go(S.cur.bldg, S.cur.floor, S.cur.planId); }, body);
+  body.append(el('div', { class: 'note' }, `現在看的是「${p.name}」${S.cur.floor}。勾要疊上來的圖，換樓層時會自動跟著換。`));
+  for (const r of roles(p, S.cur.floor)) {
+    const on = (S.over[k] || []).includes(r.id), q = r.d, T = q && relTo(q.id, p.id), a = q && T && ((q.align && drawing(q.align.to) && q.align) || p.align), out = el('div'), i = V.over.findIndex(o => o.role.id === r.id);
+    body.append(el('div', { class: 'card' },
+      el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: on, disabled: !q && !on, onchange: async e => {
+        S.over[k] = e.target.checked ? [...new Set([...(S.over[k] || []), r.id])] : (S.over[k] || []).filter(x => x !== r.id);
+        await kv('over', S.over); await busy('對準中…'); await loadOver(); await busy(); overView();
+      } }), el('span', null, i >= 0 ? el('i', { class: 'dot', style: `background:${tintOf(i)}` }) : '', `${r.t}${r.f ? '：' + r.f + ' ' + KINDS[r.kind].split('（')[0] : ''}`)),
+      el('p', null, q ? [r.why, q.name].filter(Boolean).join('・') : r.f ? `還沒匯入 ${r.f} 的${KINDS[r.kind].split('（')[0]}` : '沒有這一層'),
+      q ? el('p', null, a ? a.how : '還沒對準') : '',
+      q ? el('div', { class: 'row' }, el('button', { onclick: () => align(q, p).then(ok => { if (ok) overView(); }) }, '重新對準'), el('button', { onclick: () => alignByHand(q, p, r) }, '手動對準'), T && r.f === S.cur.floor ? el('button', { class: 'pri', onclick: () => diffs(q, p, T, out, r) }, '檢查柱位') : '') : '', out));
+  }
+}
+async function align(q, p) {
+  await busy('對準中…');
+  let r = null;
+  try { r = Core.autoAlign(await recog(p), await recog(q)); } catch (e) { console.error(e); }
+  await busy();
+  if (!r) { if (await ask({ title: '自動對不準', text: '可能是其中一張圖認不出柱子（到「設定 → 認構件」把畫柱的圖層勾起來），或兩張圖不是同一個範圍。\n\n也可以自己點兩個相同的點來對準。', buttons: [{ t: '手動點兩個點', v: true, k: 'pri' }, { t: '先不要', v: false }] })) alignByHand(q, p); return false; }
+  await setAlign(q.id, p.id, r.m, `自動對準：對上 ${r.hits} 根柱子`);
+  if (r.unsure) await alertBox('對準了，但請看一下', '這棟的柱子排列很對稱，可能對到別的位置。請看疊起來的文字和牆對不對，不對就用「手動對準」。'); else toast(`對上 ${r.hits} 根柱子`);
+  return true;
+}
+function snap(dc, d, x, y, tol) {                             // 手指點不準，自動吸到最近的線端點
+  const hide = hiddenIn(dc, d); let b = null;
+  for (const r of dc.prims) { if (r.round || r.b[0] > x + tol || r.b[2] < x - tol || r.b[1] > y + tol || r.b[3] < y - tol || hide(r.l)) continue; for (let i = 0; i < r.pts.length; i += 2) { const e = Math.hypot(r.pts[i] - x, r.pts[i + 1] - y); if (e <= tol && (!b || e < b[0])) b = [e, r.pts[i], r.pts[i + 1]]; } }
+  return b && [b[1], b[2]];
+}
+const pickTwo = (d, dc, step) => new Promise(done => {
+  V.mode = 'pts'; V.d = d; V.dc = dc; V.snapCam = null; V.marks = []; cells(dc);
+  const got = [], say = () => banner(`${step}「${d.name}」：點第 ${got.length + 1} 個點（選柱角，兩點離越遠越準）`, got.length ? el('button', { onclick: () => { got.pop(); V.marks.pop(); say(); redraw(true); } }, '退一步') : '', el('button', { onclick: () => done(null) }, '取消'));
+  V.onPt = w => { const s = snap(dc, d, w[0], w[1], 22 * dpr() / V.cam.s); if (!s) { toast('附近沒有線的端點，放大一點再點'); return; } got.push([s[0] + dc.ox, s[1] + dc.oy]); V.marks.push(s); redraw(true); if (got.length === 2) setTimeout(() => done(got), 450); else say(); };
+  say(); fitAll();
+});
+const turnOn = async (p, r) => { if (!r) return; const k = kindOf(p); S.over[k] = [...new Set([...(S.over[k] || []), r.id])]; await kv('over', S.over); };
+async function alignByHand(q, p, role) {
+  await busy('讀圖中…'); const qd = await doc(q), pd = await doc(p), qr = await recog(q), pr = await recog(p); await busy();
+  leavePlan(); closeSheet();
+  const a = await pickTwo(q, qd, '①'), b = a && await pickTwo(p, pd, '② 在這張點相同的兩個點 '); 
+  V.marks = []; backToPlan();
+  if (b) {
+    const r = Core.twoPoint(a, b, pr.u / qr.u);
+    if (!Number.isFinite(r.err) || Math.abs(r.err) > .02) await alertBox('沒有對準', `兩張圖量到的距離差了 ${Number.isFinite(r.err) ? (r.err * 100).toFixed(1) + '%' : '太多'}，應該有一個點點錯了。請再試一次。\n\n如果一直不行，請到設定確認兩張圖的「圖面單位」。`);
+    else { await setAlign(q.id, p.id, r.m, '手動對準'); await turnOn(p, role); await loadOver(); rebuildMembers(); redraw(true); toast('對準了'); return; }
+  }
+  overView();
+}
+async function diffs(q, p, T, out, role) {
+  const A = await recog(p), B = await recog(q), r = Core.compareCols(A, B, T), n = { move: 0, size: 0, onlyA: 0, onlyB: 0 };
+  r.diffs.forEach(d => n[d.kind]++);
+  const nm = d => KINDS[kindOf(d)].split('（')[0];
+  const say = d => d.kind === 'onlyA' ? `只有${nm(p)}有這根柱` : d.kind === 'onlyB' ? `只有${nm(q)}有這根柱`
+    : [d.d > 2 && `偏 ${cm(d.d)} 公分（${[Math.abs(d.dx) >= .05 && (d.dx > 0 ? '右 ' : '左 ') + cm(Math.abs(d.dx)), Math.abs(d.dy) >= .05 && (d.dy > 0 ? '上 ' : '下 ') + cm(Math.abs(d.dy))].filter(Boolean).join('、')}）`, (Math.abs(d.a[0] - d.b[0]) > 2 || Math.abs(d.a[1] - d.b[1]) > 2) && `${nm(p)} ${cm(d.a[0])}x${cm(d.a[1])}、${nm(q)} ${cm(d.b[0])}x${cm(d.b[1])}`].filter(Boolean).join('；');
+  out.replaceChildren(el('p', { style: 'margin-top:12px' }, `比對了 ${r.matched} 根柱，${r.diffs.length ? `有 ${r.diffs.length} 處不一樣（差 2 公分以上才列）。這是工具比出來的，請核對原圖再向設計單位確認。` : '位置和尺寸都一致（誤差 2 公分內）。'}`),
+    ...r.diffs.slice(0, 60).map(d => el('button', { class: 'item', onclick: async () => {
+      await turnOn(p, role);
+      closeSheet(); await go(S.cur.bldg, S.cur.floor, p.id, true); const x = d.x - V.dc.ox, y = d.y - V.dc.oy, z = 160 * V.u; fit([x - z, y - z, x + z, y + z]); toast(`${d.label || '沒編號的柱'}：${say(d)}`);
+    } }, el('div', null, el('b', null, d.label || '沒編號的柱'), el('small', null, say(d))), el('span', { class: 'tag' }, '看位置'))));
+}
+
+/* ───────── 匯出 ───────── */
+async function deliver(name, parts, type) {                   // 手機跳分享選單，電腦直接下載
+  const blob = new Blob(parts, { type }), file = new File([blob], name, { type }), touch = matchMedia('(pointer:coarse)').matches;
+  const dl = () => { const a = el('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+  if (touch && navigator.canShare && navigator.canShare({ files: [file] })) {
+    const box = await ask({ title: '檔案做好了', text: `${name}\n${(blob.size / 1048576).toFixed(1)} MB`, buttons: [{ t: '分享／存到檔案', v: 's', k: 'pri' }, { t: '直接下載', v: 'd' }, { t: '取消', v: null }] });
+    if (box === 's') { try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') dl(); } } else if (box === 'd') dl();
+  } else { dl(); toast('已下載 ' + name); }
+}
+async function exportXlsx(only) {
+  const pickR = r => !only || (r.bldg === S.cur.bldg && r.floor === S.cur.floor), groups = groupsOf(pickR), photos = S.photos.filter(pickR);
+  if (!groups.length && !photos.length) { alertBox('還沒有查驗紀錄', '先在圖上點構件，按通過或未通過，就可以匯出了。'); return; }
+  await busy('製作 Excel 中…');
+  try {
+    const res = q => q.status === 'fail' ? { v: '未通過', s: 4 } : q.status === 'pass' ? { v: q.hadFail ? '複查通過' : '通過', s: 3 } : { v: '已取消' };
+    const s1 = [['項次', '棟別', '樓層', '類別', '構件編號', '附近柱號', '查驗結果', '查驗人員', '查驗時間', '備註', '缺失照片數', '圖面版次']];
+    const s2 = [['項次', '棟別', '樓層', '構件編號', '附近柱號', '目前結果', '照片類別', '照片說明', '備註', '拍照時間', '照片']], heights = {}, images = [];
+    const s3 = [['項次', '時間', '棟別', '樓層', '類別', '構件編號', '附近柱號', '動作', '人員', '備註', '圖名', '圖面版次']];
+    groups.filter(q => q.status).forEach((q, i) => s1.push([i + 1, q.bldg, q.floor, catName(q.cat), q.label, q.near, res(q), q.last.by, when(q.last.ts), q.note, photosOf(q).filter(p => p.kind === '缺失').length, q.last.rev]));
+    const used = new Set(), rows = [];
+    for (const q of groups) { const ph = photosOf(q).filter(p => !used.has(p.id)); ph.forEach(p => { used.add(p.id); rows.push([q, p]); }); if (!ph.length && q.status === 'fail') rows.push([q, null]); }
+    for (const p of photos) if (!used.has(p.id)) rows.push([{ bldg: p.bldg, floor: p.floor, label: p.label, near: p.near, status: '', none: true, last: {} }, p]);
+    for (const [q, p] of rows) {
+      const r = s2.length;
+      s2.push([r, q.bldg, q.floor, q.label, q.near, q.none ? '未查驗' : res(q), p ? p.kind : '', p ? p.note : '', q.note || '', p ? when(p.ts) : '', p ? '' : '（沒有照片）']);
+      if (!p) continue;
+      const raw = await get('photoData', p.id); if (!raw) { s2[r][10] = '（照片遺失）'; continue; }
+      const m = await shrink(new Blob([raw.buf], { type: 'image/jpeg' }), 1000, .78), k = Math.min(260 / m.w, 200 / m.h);
+      images.push({ row: r, col: 10, w: m.w * k, h: m.h * k, data: new Uint8Array(m.buf) }); heights[r] = Math.max(30, (m.h * k + 10) * .75);
+    }
+    S.records.filter(pickR).slice().sort((a, b) => a.ts < b.ts ? -1 : 1).forEach((r, i) => s3.push([i + 1, when(r.ts), r.bldg, r.floor, catName(r.cat), r.label, r.near, ACT[r.action], r.by, r.note, r.plan, r.rev]));
+    const parts = Core.xlsx([{ name: '查驗總表', widths: [6, 8, 8, 9, 12, 10, 11, 12, 18, 30, 11, 16], rows: s1 }, { name: '缺失照片', widths: [6, 8, 8, 12, 10, 11, 10, 24, 24, 18, 39], rows: s2, heights, images }, { name: '查驗紀錄', widths: [6, 18, 8, 8, 9, 12, 10, 11, 12, 30, 28, 16], rows: s3 }]);
+    await busy(); await deliver(`查驗總表_${only ? S.cur.bldg + S.cur.floor + '_' : ''}${stamp()}.xlsx`, parts, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  } catch (e) { console.error(e); await busy(); alertBox('Excel 沒有做成功', e.message); }
+}
+const b64 = buf => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
+async function backup() {
+  await busy('製作備份中…');
+  try {
+    const head = { app: 'site-inspect', v: 1, ts: new Date().toISOString(), by: S.by, cats: S.cats, drawings: S.drawings.map(({ fileId, ...d }) => d), links: S.links, points: S.points, records: S.records };
+    const parts = [JSON.stringify(head).slice(0, -1), ',"photos":['];
+    for (const [i, p] of S.photos.entries()) { const d = await get('photoData', p.id); if (d) parts.push((i ? ',' : '') + JSON.stringify(Object.assign({}, p, { data: b64(d.buf) }))); }
+    parts.push(']}'); await busy(); await deliver(`工地查驗備份_${stamp()}.json`, parts, 'application/json'); kv('backupAt', new Date().toISOString());
+  } catch (e) { await busy(); alertBox('備份沒有做成功', e.message); }
+}
+$('#pickBackup').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  await busy('匯入備份中…');
+  try {
+    const b = JSON.parse(await f.text());
+    if (b.app !== 'site-inspect' || !Array.isArray(b.records) || !Array.isArray(b.photos)) throw new Error('這不是本工具的備份檔');
+    const has = k => new Set(S[k].map(x => x.id)), fresh = k => { const h = has(k); return (b[k] || []).filter(x => x && x.id && !h.has(x.id)); };
+    const rs = fresh('records'), ps = fresh('photos'), pt = fresh('points'), dIds = new Set(S.drawings.map(d => d.id));
+    const mineL = l => S.links.some(x => x.cat === l.cat && x.label === l.label && x.bldg === l.bldg && x.floors.some(q => l.floors.includes(q))), ls = fresh('links').filter(l => !mineL(l));
+    ls.forEach(l => { const d = drawing(l.drawingId); if (d) l.fileId = d.fileId; });
+    await tx(['records', 'photos', 'photoData', 'points', 'links'], 'readwrite', (a, p, d, q, l) => { rs.forEach(x => a.put(x)); ps.forEach(({ data, ...x }) => { p.put(x); d.put({ id: x.id, buf: unb64(data) }); }); pt.forEach(x => q.put(x)); ls.forEach(x => l.put(x)); });
+    for (const k of ['records', 'photos', 'points', 'links']) S[k] = await all(k);
+    // 還沒匯入的圖：先記住設定，之後匯入同檔名的圖就直接套用
+    S.preset = { cats: b.cats, drawings: (b.drawings || []).filter(d => !dIds.has(d.id)) }; await kv('preset', S.preset);
+    if (!S.by && b.by) { S.by = b.by; kv('by', b.by); }
+    await busy();
+    if (S.cur && V.dc && V.mode === 'plan') rebuildMembers(); progress(); redraw(true);
+    await alertBox('備份匯入完成', `新增 ${rs.length} 筆紀錄、${ps.length} 張照片。${b.records.length - rs.length ? `\n${b.records.length - rs.length} 筆本來就有，沒有重複加入。` : ''}${S.drawings.length ? '' : '\n\n備份不含圖面，請再匯入同樣的 DXF 圖檔，紀錄就會出現在圖上。'}`);
+    if (!$('#sheet').hidden) settings('data');
+  } catch (x) { await busy(); alertBox('備份沒有匯入', x instanceof SyntaxError ? '檔案內容不完整或不是備份檔。' : x.message); }
+};
+
+/* ───────── 啟動 ───────── */
+$('#floor').onchange = e => { const [b, f] = e.target.value.split('|'); go(b, f, S.cur && S.cur.planId); };
+$('#plan').onchange = e => go(S.cur.bldg, S.cur.floor, e.target.value);
+$('#btnLayers').onclick = layersView;
+$('#bar').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  switch (b.dataset.act) {
+    case 'fit': fitMain(true); break;
+    case 'list': listView(); break;
+    case 'over': overView(); break;
+    case 'point': pointMode(); break;
+    case 'settings': settings(S.drawings.length ? undefined : 'files'); break;
+    case 'export': { const a = await ask({ title: '匯出', buttons: [{ t: 'Excel：全部樓層', v: 'all', k: 'pri' }, ...(S.cur ? [{ t: `Excel：只有 ${S.cur.bldg} ${S.cur.floor}`, v: 'one' }] : []), { t: '備份檔（紀錄＋照片＋設定）', v: 'bak' }, { t: '取消', v: null }] }); if (a === 'bak') backup(); else if (a) exportXlsx(a === 'one'); }
+  }
+};
+(async () => {
+  try {
+    DB = await openDb();
+    for (const k of ['drawings', 'records', 'photos', 'links', 'points']) S[k] = await all(k);
+    S.cats = await kv('cats') || CATS0(); S.by = await kv('by') || ''; S.hidden = await kv('hidden') || {}; S.over = await kv('over') || {}; S.light = !!await kv('light'); S.preset = await kv('preset') || null;
+    theme(); refreshTop(); progress();
+    if (!await kv('agreed')) { await ask({ title: '使用前請先看', text: NOTICE, buttons: [{ t: '我了解', v: true, k: 'pri' }] }); await kv('agreed', new Date().toISOString()); }
+    const last = await kv('cur'), fs = floorList(), c = last && fs.find(f => f.bldg === last.bldg && f.floor === last.floor) ? last : fs[0];
+    if (c) await go(c.bldg, c.floor, c.planId);
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && isSecureContext) navigator.serviceWorker.register('sw.js').catch(e => console.warn('離線功能沒有啟用', e));
+  } catch (e) { console.error(e); alertBox('這個瀏覽器不能存資料', '請改用 Chrome、Edge 或 Safari 的一般視窗（不要用無痕模式）。\n\n（' + (e && e.message) + '）'); }
+})();
+})();
+</script>
+</body>
+</html>
