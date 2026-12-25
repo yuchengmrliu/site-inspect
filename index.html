@@ -3,14 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<!-- 下面這行讓瀏覽器直接禁止這個網頁連到任何外部網站：圖面、照片、紀錄都傳不出去 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob: data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<!-- 下面這行讓瀏覽器直接禁止這個網頁連到任何外部網站；只准從自己的網址讀取加密圖包，圖面、照片、紀錄都傳不出去 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob: data:; manifest-src 'self'; worker-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#12171c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="工地查驗">
-<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
 <title>工地查驗</title>
 <style>
@@ -1554,6 +1553,7 @@ function refreshTop() {
   if (!fs.length) e.replaceChildren(el('h1', null, waiting ? '圖已匯入，還差確認' : S.drawings.length ? '還沒有平面圖' : '先匯入圖檔'),
     el('p', null, waiting ? '請確認每張圖是平面圖還是詳圖、是哪幾層。' : S.drawings.length ? '目前匯入的都是詳圖。請再匯入平面圖，或到設定把圖別改成平面圖。' : '選「圖包」或 DXF 檔，可以一次選很多個。圖只會存在這台裝置，不會上傳。'),
     el('button', { class: 'pri big', onclick: () => waiting || S.drawings.length ? settings('files') : $('#pickDxf').click() }, waiting ? '去確認' : S.drawings.length ? '打開設定' : '選圖檔'),
+    !S.drawings.length && online ? el('button', { onclick: async () => { const k = linkKey() || await kv('packKey'); if (k) loadOnline(k); else askKey(); } }, '從網路載入圖面') : '',
     S.drawings.length ? '' : el('button', { class: 'txt', onclick: () => $('#pickBackup').click() }, '我有備份檔，要匯入'));
 }
 async function go(bldg, floor, planId, keep) {
@@ -1885,10 +1885,11 @@ async function importDxf(files) {
 }
 const keepData = () => { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); };
 /* 圖包：一個檔裝好所有圖和設定，在電腦整理好，手機匯入一次就能用 */
-async function importPack(f) {
+async function importPack(f) { return openPack(new Uint8Array(await readBuf(f))); }
+async function openPack(u8) {
   await busy('打開圖包…');
   try {
-    const { meta, files } = Core.splitPack(await gz(new Uint8Array(await readBuf(f)), 'in')), data = new Map(files.map(x => [x.id, x.data])), up = [], gone = [];
+    const { meta, files } = Core.splitPack(await gz(u8, 'in')), data = new Map(files.map(x => [x.id, x.data])), up = [], gone = [];
     for (const n of meta.drawings) {
       const o = drawing(n.id), fresh = !o || o.fileId !== n.fileId;
       if (o && fresh) gone.push(o.fileId);
@@ -1903,7 +1904,50 @@ async function importPack(f) {
     await busy(); toast(`匯入 ${up.length} 張圖`); closeSheet(); keepData();
     const fs = floorList(), c = S.cur && fs.find(x => x.bldg === S.cur.bldg && x.floor === S.cur.floor) ? S.cur : fs[0];
     if (c) await go(c.bldg, c.floor, c.planId); else refreshTop();
+    return true;
   } catch (e) { console.error(e); await busy(); alertBox('圖包沒有匯入', e.name === 'QuotaExceededError' ? '這台裝置空間不夠。' : e.message); }
+}
+/* 線上圖包：放在同一個網址、用 AES-256 加密。鑰匙在連結的 # 後面，瀏覽器不會把那一段送給網站 */
+const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const fromIcon = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const cleanKey = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const linkKey = () => cleanKey((/[#&]k=([A-Za-z0-9-]+)/.exec(location.hash) || [])[1]);
+// iPhone 加到主畫面時要記住「含鑰匙的網址」，有 manifest 反而會被換成沒鑰匙的首頁，所以只給其他裝置用
+if (!iOS && /^http/.test(location.protocol)) document.head.append(el('link', { rel: 'manifest', href: 'manifest.webmanifest' }));
+let online = null;                                            // {v, file, size}：網址上目前那份圖包
+async function checkOnline() {
+  if (!/^http/.test(location.protocol)) return;
+  try { const r = await fetch('pack.json', { cache: 'no-store' }); online = r.ok ? await r.json() : null; } catch (e) { online = null; }   // 沒網路就用手機裡的
+}
+async function unlock(u8, key) {
+  const te = new TextEncoder(), base = await crypto.subtle.importKey('raw', te.encode(key), 'PBKDF2', false, ['deriveKey']);
+  const k = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: u8.subarray(4, 20), iterations: 600000 }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8.subarray(20, 32) }, k, u8.subarray(32)));
+}
+async function loadOnline(key) {
+  const info = online;
+  await busy('下載圖面中…');
+  let u8;
+  try {
+    const r = await fetch(`${info.file}?v=${info.v}`); if (!r.ok) throw new Error('網站回應 ' + r.status);
+    const rd = r.body.getReader(), parts = []; let n = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; $('#busy span').textContent = `下載圖面中… ${Math.min(99, Math.round(n / info.size * 100))}%`; }
+    u8 = new Uint8Array(n); let at = 0; for (const p of parts) { u8.set(p, at); at += p.length; }
+  } catch (e) { console.warn(e); await busy(); await alertBox('圖面沒有下載完', '請確認網路後再開一次。\n\n（' + e.message + '）'); refreshTop(); return; }
+  try { $('#busy span').textContent = '解開圖面中…'; u8 = await unlock(u8, key); }
+  catch (e) { await busy(); await alertBox('鑰匙不對', '這個連結打不開目前的圖面，請用最新的連結，或重新輸入鑰匙。'); await kv('packKey', ''); refreshTop(); return; }
+  if (await openPack(u8)) { await kv('packKey', key); await kv('packV', info.v); if (!iOS && location.hash) window.history.replaceState(null, '', location.pathname); }
+}
+async function askKey() { const k = cleanKey(await ask({ title: '輸入圖面鑰匙', text: '就是專用連結最後面 k= 後面那一串。', input: { hint: 'XXXX-XXXX-XXXX' }, buttons: [{ t: '載入圖面', v: true, k: 'pri' }, { t: '取消', v: null }] })); if (k) await loadOnline(k); }
+async function startOnline() {                                // 開啟時：第一次自動載入；之後有新圖才問
+  await checkOnline();
+  if (!online) return;
+  const key = linkKey() || await kv('packKey'), have = await kv('packV');
+  refreshTop();
+  if (!key || have === online.v) return;
+  if (S.drawings.length) { if (await ask({ title: '有新的圖面', text: `更新後，查驗紀錄和照片都會保留。\n大小約 ${(online.size / 1048576).toFixed(0)} MB。`, buttons: [{ t: '更新', v: true, k: 'pri' }, { t: '下次再說', v: false }] })) await loadOnline(key); return; }
+  if (iOS && !fromIcon && await ask({ title: '先加到主畫面', text: '1. 按 Safari 的「分享」按鈕\n2. 選「加入主畫面」\n3. 從主畫面的圖示打開，圖會自己載入\n\n這樣紀錄才不會被 iPhone 清掉。', buttons: [{ t: '知道了，我去加', v: true, k: 'pri' }, { t: '不用，直接在這裡看', v: false }] })) return;
+  await loadOnline(key);
 }
 async function exportPack() {
   if (!await sure('匯出圖包？', '圖包裡有圖面內容。請只傳給可以看這些圖的人，不要放到公開網站。', '匯出', 'pri')) return;
@@ -2081,10 +2125,10 @@ async function tabData(body) {
     el('div', { class: 'card' }, el('h3', null, '畫面'), el('div', { class: 'seg' }, [[false, '深色底'], [true, '白底（大太陽下）']].map(([k, v]) => el('button', { class: S.light === k ? 'on' : '', onclick: () => { S.light = k; kv('light', k); theme(); settings('data'); } }, v)))),
     el('div', { class: 'card' }, el('h3', null, '清空'), el('p', null, '換新案子時用。請先匯出備份。'), el('div', { class: 'row' },
       el('button', { onclick: async () => { if (await sure('清空所有查驗紀錄和照片？', `會刪掉 ${S.records.length} 筆紀錄、${S.photos.length} 張照片。圖和設定會留著。\n\n刪掉就救不回來了。`, '全部刪掉')) { await wipe(['records', 'photos', 'photoData', 'points']); settings('data'); } } }, '清空紀錄'),
-      el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片全部刪掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'over', 'preset'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
+      el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片全部刪掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'over', 'preset', 'packV'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
 }
 async function wipe(stores) { await tx(stores, 'readwrite', (...st) => { st.forEach(s => s.clear()); }); if (stores.includes('records')) { S.records = []; S.photos = []; S.points = []; if (V.dc && S.cur) rebuildMembers(); } }
-function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '不會。這個網頁沒有上傳功能，也設定成讓瀏覽器禁止它連到任何外部網站。沒有網路也能用。'))); }
+function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '不會。這個網頁沒有上傳功能，也設定成讓瀏覽器禁止它連到任何外部網站。放在網址上的圖面有加密，沒有專用連結的人打不開。沒有網路也能用。'))); }
 const theme = () => { document.documentElement.classList.toggle('light', S.light); V.snapCam = null; redraw(true); };
 
 /* ───────── 清單、圖層 ───────── */
@@ -2275,6 +2319,8 @@ $('#bar').onclick = async e => {
     const last = await kv('cur'), fs = floorList(), c = last && fs.find(f => f.bldg === last.bldg && f.floor === last.floor) ? last : fs[0];
     if (c) await go(c.bldg, c.floor, c.planId);
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && isSecureContext) navigator.serviceWorker.register('sw.js').catch(e => console.warn('離線功能沒有啟用', e));
+    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (['#panel', '#sheet', '#ask', '#busy'].every(q => $(q).hidden)) location.reload(); });   // 工具有新版：手上沒事才重開
+    await startOnline();
   } catch (e) { console.error(e); alertBox('這個瀏覽器不能存資料', '請改用 Chrome、Edge 或 Safari 的一般視窗（不要用無痕模式）。\n\n（' + (e && e.message) + '）'); }
 })();
 })();
