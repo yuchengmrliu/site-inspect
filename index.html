@@ -1535,17 +1535,20 @@ function cells(dc) {                                          // 把線切成格
 /* 哪些線要藏：先看使用者自己開關過的，再看「清爽畫面」，最後才是原圖的設定。
    用「圖別＋圖層名稱」記，所以在 3F 關掉尺寸，其他樓層也一起關；疊上來的圖另外記 */
 const GROUPS = [
+  ['show', '實品屋家具（A2、A3、B 棟 3F）', /^實品屋/],
   ['dim', '尺寸標註', /^DIM|^S-DIM|尺寸|標註/i], ['fur', '衛浴、廚具、傢俱', /TOILET|衛浴|廚具|家具|傢俱|FURN|SANIT|APPLIANCE|健身/i],
   ['green', '植栽、欄杆、裝飾', /綠化|植栽|TREE|獨立樹|ROCK|欄杆|格柵|BALUST|線板|裝飾/i], ['rev', '修改雲線', /變更|修改|^REV/i],
   ['area', '步行距離、面積', /步行距離|面積|^AREA/i], ['paint', '樓梯、電梯、粉刷線', /^PAINT|粉刷|^FIN(ISH)?$/i], ['slab', '樓板編號', /^S-TAGS/i],
   ['size', '梁柱尺寸字', /^S-SIZE/i], ['note', '附註、表格', /NOTE|附註|S-NODE|RCFILL/i], ['park', '車格線、車格號', /PARK|車$|^CAR$|^車格/i], ['site', '地界', /地籍|^\d+-基地|現況|圍籬/i],
   ['part', '輕隔間編號、長度', /^輕隔間(計算|預算)$/], ['inner', '結構圖的室內牆（不採用）', /^室內牆/], ['old', '平面圖原本的隔間（已改用輕隔間圖）', /^平面圖原/]];
-const OFF = new Set(['part', 'inner', 'old']);                // 平常就不顯示，要看再打開
+const OFF = new Set(['part', 'inner', 'old', 'show']);                // 平常就不顯示，要看再打開
 const groupOf = l => (GROUPS.find(g => g[2].test(l)) || [''])[0], CLEAN = new Set(['dim', 'fur', 'green', 'rev', 'area', 'slab', 'note', 'park', 'site', 'dup']);
+const BUSY = new Set(['dim', 'area', 'green']);                // 看實品屋家具時先收起來，不然擠在一起；在「隱藏線條」勾回來就會顯示
+const SHOW = '#show', showOn = d => (S.hidden[layKey(d, false)] || {})['@show'] === false;
 const layKey = (d, over) => (over ? '疊' : '') + (d.type === 'detail' ? 'detail' : kindOf(d));
 // 結構圖裡常常也畫了一份隔間牆：疊圖時和底圖重複的就叫 dup
 const layGroup = (l, d, over) => over && kindOf(d) === 'struct' && !/^(S-|WALL\d*$)|牆/i.test(l) && ['', 'paint'].includes(groupOf(l)) && !S.cats.some(c => c.layers.includes(l)) ? 'dup' : groupOf(l);
-const hiddenIn = (dc, d, over) => { const h = S.hidden[layKey(d, over)] || {}, plan = d.type !== 'detail'; return l => { const g = '@' + layGroup(l, d, over); return l in h ? h[l] : g in h ? h[g] : l === Core.PARKNO && h.PARK ? true : OFF.has(groupOf(l)) || ((S.clean || over) && plan && CLEAN.has(layGroup(l, d, over))) || (dc.layers[l] || {}).off; }; };
+const hiddenIn = (dc, d, over) => { const h = S.hidden[layKey(d, over)] || {}, plan = d.type !== 'detail'; return l => { const g = '@' + layGroup(l, d, over); return l in h ? h[l] : g in h ? h[g] : l === Core.PARKNO && h.PARK ? true : OFF.has(groupOf(l)) || ((S.clean || over) && plan && CLEAN.has(layGroup(l, d, over))) || (d.show && !over && showOn(d) && BUSY.has(groupOf(l))) || (dc.layers[l] || {}).off; }; };
 function paint(ctx, dc, cam, W, H, hide, mid, o = {}) {      // o.m：這張圖→畫面基準圖的轉換；o.tint：整張單色；o.keep：不清底
   const s = cam.s, k = dpr(), m = o.m || [1, 0, 0, 1, 0, 0], z = Core.mScale(m), th = Math.atan2(m[1], m[0]);
   let v = [cam.x - W / 2 / s, cam.y - H / 2 / s, cam.x + W / 2 / s, cam.y + H / 2 / s];
@@ -1723,7 +1726,8 @@ function refreshTop() {
   const fs = floorList(), f = $('#floor'), c = S.cur;
   f.replaceChildren(...fs.map(x => el('option', { value: fkey(x.bldg, x.floor), selected: c && x.bldg === c.bldg && x.floor === c.floor }, (x.bldg ? x.bldg + ' ' : '') + x.floor)));
   const ps = c ? plans().filter(d => d.bldg === c.bldg && floorsOf(d).includes(c.floor)).sort(mainFirst(c.floor)) : [], p = $('#plan');
-  p.hidden = ps.length < 2; p.replaceChildren(...ps.map(d => el('option', { value: d.id, selected: c && d.id === c.planId }, d.name + (d.floors.includes(c.floor) ? '' : `（${(d.zones || []).filter(z => z.floors.includes(c.floor)).map(z => z.name).join('、')}）`))));
+  const opts = ps.flatMap(d => d.show ? [d, { ...d, id: d.id + SHOW, name: d.show }] : [d]);   // 同一張平面圖，疊上實品屋的家具
+  p.hidden = opts.length < 2; p.replaceChildren(...opts.map(d => el('option', { value: d.id, selected: c && d.id === c.planId + (d.show && showOn(drawing(c.planId)) ? SHOW : '') }, d.name + (d.floors.includes(c.floor) ? '' : `（${(d.zones || []).filter(z => z.floors.includes(c.floor)).map(z => z.name).join('、')}）`))));
   $('#app').classList.toggle('none', !fs.length);
   f.hidden = $('#btnLayers').hidden = !fs.length;
   const e = $('#empty'), waiting = S.drawings.some(d => !d.ok);
@@ -2571,7 +2575,7 @@ async function tabData(body) {
       el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片、登入全部清掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'clean', 'over', 'preset', 'packV', 'cloudAt', 'sess', 'by', 'login'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
 }
 async function wipe(stores) { await tx(stores, 'readwrite', (...st) => { st.forEach(s => s.clear()); }); if (stores.includes('records')) { S.records = []; S.photos = []; S.points = []; if (V.dc && S.cur) rebuildMembers(); } }
-function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 15:50')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
+function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 16:04')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
 const theme = () => { document.documentElement.classList.toggle('light', S.light); V.snapCam = null; redraw(true); };
 
 /* ───────── 清單、圖層 ───────── */
@@ -2606,7 +2610,7 @@ function layersView() {
   if (V.mode === 'hide') endHide();
   S.sel = null;
   const p = $('#panel'), old = $('.scroll', p), top = p.dataset.lay && old ? old.scrollTop : 0, views = layViews();
-  const redo = () => { saveHidden(); redraw(true); layersView(); };
+  const redo = () => { saveHidden(); refreshTop(); redraw(true); layersView(); };
   const names = [...GROUPS.map(g => [g[0], g[1]]), ['dup', '結構圖上重複的線']];
   const rows = names.map(([id, name]) => { const items = views.flatMap(v => Object.keys(v.dc.layers).filter(l => layGroup(l, v.d, v.over) === id).map(l => ({ v, l, off: !!hiddenIn(v.dc, v.d, v.over)(l) }))); return { id, name, items, on: items.some(x => !x.off) }; }).filter(r => r.items.length);
   const loose = views.flatMap(v => Object.keys(v.dc.layers).filter(l => !layGroup(l, v.d, v.over) && (S.hidden[layKey(v.d, v.over)] || {})[l]).map(l => ({ v, l })));
@@ -2787,7 +2791,11 @@ $('#pickBackup').onchange = async e => {
 
 /* ───────── 啟動 ───────── */
 $('#floor').onchange = e => { const [b, f] = e.target.value.split('|'); go(b, f, S.cur && S.cur.planId); };
-$('#plan').onchange = e => go(S.cur.bldg, S.cur.floor, e.target.value);
+$('#plan').onchange = async e => {
+  const on = e.target.value.endsWith(SHOW), id = on ? e.target.value.slice(0, -SHOW.length) : e.target.value, d = drawing(id);
+  if (d.show) { setGroup({ d, over: false }, 'show', !on); saveHidden(); }
+  await go(S.cur.bldg, S.cur.floor, id);
+};
 $('#btnLayers').onclick = () => { endMeasure(); layersView(); };
 $('#bar').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return;
