@@ -64,6 +64,7 @@ footer{padding:3px 8px 4px;text-align:center;font-size:12px;color:var(--mut);bac
 .ph h2{margin:0;font-size:24px;line-height:1.2}
 .ph small{color:var(--mut);font-size:14px}
 .ph button{margin-left:auto;min-width:44px;padding:0;font-size:20px;background:none;border:0}
+.who{margin:0 14px 8px;font-size:15px;color:var(--mut)}.who b{color:var(--tx);font-size:17px}
 .tag{display:inline-block;padding:2px 10px;border-radius:20px;font-size:14px;font-weight:700;background:var(--card2);white-space:nowrap}
 .tag.pass{background:var(--ok);color:#fff}.tag.fail{background:var(--no);color:#fff}
 .dt{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--cv);cursor:zoom-in}
@@ -1176,6 +1177,21 @@ function xlsx(sheets) {
    室內實際用輕隔間，以平面圖為準；結構圖上只有外牆算數。外牆和分戶牆常畫在同一層，只能靠位置分：
    1) 從圖外往內淹水，碰到外圈的梁和柱停 → 圖外   2) 貼著矮牆的小空間是陽台，也算室外   3) 貼著室外的牆＝外牆，其餘＝室內牆 */
 const INNER = '室內牆（不採用）', RE_WALL = /^(S-)?WALL\d*$|牆/i, RE_PARAPET = /^WALL2$|女兒|矮牆/i, RE_LIGHT = /^WALL3$|輕隔間|隔間/i;
+/* 車格號：圓圈常在一層、數字卻和門窗編號混在同一層，關圖層會誤殺。圓圈裡只有純數字、同一層又有二十個以上的，就獨立成一層 */
+const PARKNO = '車格號';
+function tagParking(doc) {
+  const rings = doc.prims.filter(p => p.round && !/DIM|軸|門|窗|DOOR|WIN/i.test(p.l)), hit = new Map();
+  for (const t of doc.texts) {
+    if (!/^\d{1,3}$/.test(t.s.trim())) continue;
+    const r = rings.find(p => { const w = p.b[2] - p.b[0]; return w > t.h * 1.1 && w < t.h * 5 && Math.hypot((p.b[0] + p.b[2]) / 2 - t.cx, (p.b[1] + p.b[3]) / 2 - t.cy) < w * .3; });
+    if (r) { if (!hit.has(r.l)) hit.set(r.l, []); hit.get(r.l).push([t, r]); }
+  }
+  const T = new Set(), P = new Set(); for (const v of hit.values()) if (v.length >= 20) v.forEach(([t, r]) => { T.add(t); P.add(r); });
+  if (!T.size) return doc;
+  for (const t of doc.texts) if (/^((2\d0|350)[xX×*](5\d0|600))?(自行增設|法定停車|法定)?((2\d0|350)[xX×*](5\d0|600))?$/.test(t.s.replace(/\s/g, '')) && t.h < 60) T.add(t);   // 車位尺寸「250x550 自行增設」
+  const mark = (o, set) => o.map(x => set.has(x) ? Object.assign({}, x, { l: PARKNO, col: x.col === 256 ? (doc.layers[x.l] || {}).color || 7 : x.col }) : x);
+  return Object.assign({}, doc, { prims: mark(doc.prims, P), texts: mark(doc.texts, T), layers: Object.assign({}, doc.layers, { [PARKNO]: { color: 7, off: false, count: T.size + P.size } }) });
+}
 /* 一張圖裡有好幾棟、樓層不同（例如 14F 圖上的 C 棟其實是 R1F）：zones: [{name, floors, box}]，box 用原圖座標 */
 const zoneAt = (zones, x, y) => (zones || []).find(z => x >= z.box[0] && x <= z.box[2] && y >= z.box[1] && y <= z.box[3]);
 function splitInner(doc, cats, u, keep) {
@@ -1275,7 +1291,7 @@ function sheetsOf(doc, fileName) {
 }
 
 const load = buf => flatten(parseDxf(decode(buf)));
-return { guessKind, norm, parseFloors, floorCell, floorOrd, parseBldg, parseRev, compileCats, parseLabel, parseLabelList, parseTitle, load, extents, subDoc, findFrames, guessDrawing, guessLayers, recognize, center, pick, lineDist, detailIndex, matchDetail, sameSpot, groupRecords, xlsx, bboxOf, UNITS, mul, mPt, mInv, mScale, autoAlign, twoPoint, compareCols, colBoxes, splitInner, zoneAt, INNER, packDoc, unpackDoc, joinPack, splitPack, sheetsOf, hash };
+return { guessKind, norm, parseFloors, floorCell, floorOrd, parseBldg, parseRev, compileCats, parseLabel, parseLabelList, parseTitle, load, extents, subDoc, findFrames, guessDrawing, guessLayers, recognize, center, pick, lineDist, detailIndex, matchDetail, sameSpot, groupRecords, xlsx, bboxOf, UNITS, mul, mPt, mInv, mScale, autoAlign, twoPoint, compareCols, colBoxes, splitInner, zoneAt, tagParking, PARKNO, INNER, packDoc, unpackDoc, joinPack, splitPack, sheetsOf, hash };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 </script>
@@ -1359,7 +1375,7 @@ async function doc(d) {
     if (!f) throw new Error('找不到圖檔：' + d.name);
     const dc = f.pack ? Core.unpackDoc(f.pack) : Core.subDoc(Core.load(f.buf), d.region);
     // 地上層的室內牆以平面圖（輕隔間）為準，結構圖只留外牆；地下室和屋突的牆不動
-    return d.type === 'plan' && kindOf(d) === 'struct' && d.floors.length && d.floors.every(x => { const o = Core.floorOrd(x); return o > 0 && o < 100; }) ? Core.splitInner(dc, S.cats, 0, d.zones) : dc;
+    return d.type === 'plan' && kindOf(d) === 'struct' && d.floors.length && d.floors.every(x => { const o = Core.floorOrd(x); return o > 0 && o < 100; }) ? Core.splitInner(dc, S.cats, 0, d.zones) : d.type === 'plan' && kindOf(d) !== 'struct' ? Core.tagParking(dc) : dc;
   })();
   docs.set(d.fileId, p); p.catch(() => docs.delete(d.fileId));
   const using = new Set([V.d, ...V.over.map(o => o.d)].filter(Boolean).map(x => x.fileId));
@@ -1439,14 +1455,14 @@ const GROUPS = [
   ['dim', '尺寸標註', /^DIM|^S-DIM|尺寸|標註/i], ['fur', '衛浴、廚具、傢俱', /TOILET|衛浴|廚具|家具|傢俱|FURN|SANIT|APPLIANCE|健身/i],
   ['green', '植栽、欄杆、裝飾', /綠化|植栽|TREE|獨立樹|ROCK|欄杆|格柵|BALUST|線板|裝飾/i], ['rev', '修改雲線', /變更|修改|^REV/i],
   ['area', '步行距離、面積', /步行距離|面積|^AREA/i], ['paint', '樓梯、電梯、粉刷線', /^PAINT|粉刷|^FIN(ISH)?$/i], ['slab', '樓板編號', /^S-TAGS/i],
-  ['size', '梁柱尺寸字', /^S-SIZE/i], ['note', '附註、表格', /NOTE|附註|S-NODE|RCFILL/i], ['site', '地界、車位', /地籍|^\d+-基地|PARK|車$|現況|圍籬/i],
+  ['size', '梁柱尺寸字', /^S-SIZE/i], ['note', '附註、表格', /NOTE|附註|S-NODE|RCFILL/i], ['park', '車格線、車格號', /PARK|車$|^CAR$|^車格/i], ['site', '地界', /地籍|^\d+-基地|現況|圍籬/i],
   ['part', '輕隔間編號、長度', /^輕隔間(計算|預算)$/], ['inner', '結構圖的室內牆（不採用）', /^室內牆/], ['old', '平面圖原本的隔間（已改用輕隔間圖）', /^平面圖原/]];
 const OFF = new Set(['part', 'inner', 'old']);                // 平常就不顯示，要看再打開
-const groupOf = l => (GROUPS.find(g => g[2].test(l)) || [''])[0], CLEAN = new Set(['dim', 'fur', 'green', 'rev', 'area', 'slab', 'note', 'site', 'dup']);
+const groupOf = l => (GROUPS.find(g => g[2].test(l)) || [''])[0], CLEAN = new Set(['dim', 'fur', 'green', 'rev', 'area', 'slab', 'note', 'park', 'site', 'dup']);
 const layKey = (d, over) => (over ? '疊' : '') + (d.type === 'detail' ? 'detail' : kindOf(d));
 // 結構圖裡常常也畫了一份隔間牆：疊圖時和底圖重複的就叫 dup
 const layGroup = (l, d, over) => over && kindOf(d) === 'struct' && !/^(S-|WALL\d*$)|牆/i.test(l) && ['', 'paint'].includes(groupOf(l)) && !S.cats.some(c => c.layers.includes(l)) ? 'dup' : groupOf(l);
-const hiddenIn = (dc, d, over) => { const h = S.hidden[layKey(d, over)] || {}, plan = d.type !== 'detail'; return l => l in h ? h[l] : OFF.has(groupOf(l)) || ((S.clean || over) && plan && CLEAN.has(layGroup(l, d, over))) || (dc.layers[l] || {}).off; };
+const hiddenIn = (dc, d, over) => { const h = S.hidden[layKey(d, over)] || {}, plan = d.type !== 'detail'; return l => { const g = '@' + layGroup(l, d, over); return l in h ? h[l] : g in h ? h[g] : l === Core.PARKNO && h.PARK ? true : OFF.has(groupOf(l)) || ((S.clean || over) && plan && CLEAN.has(layGroup(l, d, over))) || (dc.layers[l] || {}).off; }; };
 function paint(ctx, dc, cam, W, H, hide, mid, o = {}) {      // o.m：這張圖→畫面基準圖的轉換；o.tint：整張單色；o.keep：不清底
   const s = cam.s, k = dpr(), m = o.m || [1, 0, 0, 1, 0, 0], z = Core.mScale(m), th = Math.atan2(m[1], m[0]);
   let v = [cam.x - W / 2 / s, cam.y - H / 2 / s, cam.x + W / 2 / s, cam.y + H / 2 / s];
@@ -1708,7 +1724,7 @@ function rebuildMembers() {
   // 這個構件算哪一層：在分區裡就用分區的樓層，不然用整張圖的
   const lv = (m, d, f) => { const fs = m.zone ? m.zone.floors : d.floors.length ? d.floors : [NOFLOOR]; return fs.includes(f) ? f : fs[0]; };
   V.members = V.base.map(m => Object.assign({}, m, { planId, u: V.u, floor: lv(m, V.d, floor) }));
-  const n = V.members.length, cols = V.members.filter(m => m.cat === 'col').map(m => [Core.center(m), m.label]);
+  const n = V.members.length;
   for (const o of [...V.over, V.ghost].filter(Boolean)) for (const m0 of o.r.members) {      // 疊上來那張的門窗、梁也能點；同一支柱只留一個
     if (o.role.id === 'ghost' && m0.cat !== 'col') continue;
     if (o.role.id === 'struct1' && m0.cat === 'col') continue;  // 頭頂那張圖上的柱是樓上的柱
@@ -1723,6 +1739,7 @@ function rebuildMembers() {
     const m = { cat: 'point', label: p.label, ax: p.x, ay: p.y, poly: null, ring: { x: p.x - o.dc.ox, y: p.y - o.dc.oy, r: 25 * o.u }, point: p, near: '', planId: o.id, u: o.u, floor: o.floor };
     V.members.push(o.L ? mv(m, o.L) : m);
   }
+  const cols = V.members.filter(m => m.cat === 'col' && m.label).map(m => [Core.center(m), m.label]);   // 含借來的結構柱號，同編號的門窗才分得出是哪一樘
   for (const m of V.members) {
     if (!m.near && cols.length) { const c = Core.center(m); m.near = cols.reduce((b, q) => { const d = Math.hypot(q[0][0] - c[0], q[0][1] - c[1]); return !b || d < b[0] ? [d, q[1]] : b; }, null)[1]; }
     // rx、ry 是原圖座標（存檔用）；x、y 換算到基準圖（比對用）
@@ -1776,6 +1793,7 @@ async function select(m, quiet) {
   p.replaceChildren(
     el('div', { class: 'ph' }, el('div', null, el('h2', null, m.label), el('small', null, [m.bldg, m.floor + (m.role ? ' ' + m.role : ''), m.zone && m.zone.name, catName(m.cat), m.near && m.near !== m.label && '近 ' + m.near].filter(Boolean).join('・'))),
       el('span', { class: 'tag ' + (st || '') }, st === 'pass' ? (m.group.hadFail ? '複查通過' : '通過') : st === 'fail' ? '未通過' : '未查驗'), el('button', { 'aria-label': '關閉', onclick: closePanel }, '✕')),
+    st ? el('p', { class: 'who' }, el('b', null, last.by), `　${when(last.ts)} 查驗${m.group.items.length > 1 ? `（共 ${m.group.items.length} 次紀錄，往下滑看全部）` : ''}`) : '',
     el('div', { class: 'scroll' }, last && st && last.fileId && last.fileId !== d.fileId ? el('div', { class: 'note' }, `這筆是用舊版圖（${last.rev}）查的，圖已經換成 ${revText(d)}，建議再看一次。`) : '',
     m.guess ? el('p', { class: 'warn' }, '圖上沒標梁尺寸，範圍是猜的「?」') : '',
     slot,
@@ -1855,6 +1873,7 @@ async function framed() {
 /* ───────── 查驗、照片 ───────── */
 const ACT = { pass: '通過', fail: '未通過', cancel: '取消查驗' };
 async function save(action) {
+  if (!S.sel) return;
   const m = S.sel, by = $('#by').value.trim(), note = $('#note').value.trim(), d = drawing(m.planId);
   if (!by) { $('#by').scrollIntoView({ block: 'center' }); $('#by').focus(); toast('先填查驗人員姓名'); return; }
   const r = { id: uid(), ts: new Date().toISOString(), bldg: m.bldg, floor: m.floor, cat: m.cat, label: m.label, planId: m.planId, x: m.rx, y: m.ry, tol: m.rtol, near: m.near, action, by, note, rev: revText(d), fileId: d.fileId, plan: d.name };
@@ -2213,7 +2232,7 @@ async function tabData(body) {
       el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片全部刪掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'clean', 'over', 'preset', 'packV'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
 }
 async function wipe(stores) { await tx(stores, 'readwrite', (...st) => { st.forEach(s => s.clear()); }); if (stores.includes('records')) { S.records = []; S.photos = []; S.points = []; if (V.dc && S.cur) rebuildMembers(); } }
-function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 11:52')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '不會。這個網頁沒有上傳功能，也設定成讓瀏覽器禁止它連到任何外部網站。放在網址上的圖面有加密，沒有專用連結的人打不開。沒有網路也能用。'))); }
+function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 12:05')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '不會。這個網頁沒有上傳功能，也設定成讓瀏覽器禁止它連到任何外部網站。放在網址上的圖面有加密，沒有專用連結的人打不開。沒有網路也能用。'))); }
 const theme = () => { document.documentElement.classList.toggle('light', S.light); V.snapCam = null; redraw(true); };
 
 /* ───────── 清單、圖層 ───────── */
@@ -2222,20 +2241,25 @@ function listView(kind = 'fail') {
   const list = all.filter(K[kind][1]), body = el('div', { class: 'body' });
   sheet('缺失清單', closeSheet, el('div', { class: 'tabs' }, Object.entries(K).map(([k, [t, f]]) => el('button', { class: k === kind ? 'on' : '', onclick: () => listView(k) }, `${t}（${all.filter(f).length}）`))), body);
   if (!list.length) body.append(el('div', { class: 'none' }, kind === 'fail' ? '目前沒有未通過的項目' : '還沒有紀錄'));
+  const rows = el('div'), has = (q, w) => [q.bldg, q.floor, q.label, q.near, catName(q.cat), q.note, ...q.items.map(i => i.by + when(i.ts))].join(' ').toLowerCase().includes(w);
+  if (list.length > 1) body.append(el('input', { type: 'text', placeholder: '找人名、樓層、編號或日期', style: 'margin-bottom:10px', oninput: e => { const w = e.target.value.trim().toLowerCase().split(/\s+/); [...rows.children].forEach((r, i) => { r.hidden = !w.every(x => has(list[i], x)); }); } }));
+  body.append(rows);
   for (const q of list) {
     const ph = photosOf(q), img = ph.length ? el('img', { alt: '' }) : ''; if (img) photoUrl(ph[0].id).then(u => { img.src = u; });
-    body.append(el('button', { class: 'item', onclick: async () => {
+    rows.append(el('button', { class: 'item', onclick: async () => {
       closeSheet(); const pl = plans().filter(d => d.bldg === q.bldg && floorsOf(d).includes(q.floor)).sort((a, b) => (b.id === q.last.planId) - (a.id === q.last.planId))[0];
       if (!pl) { alertBox('這一層的平面圖不在了', '紀錄還在，重新匯入平面圖就能在圖上看到。'); return; }
       await go(q.bldg, q.floor, pl.id);
       const m = V.members.find(m => m.group && m.group.items.some(i => i.id === q.last.id));
       if (!m) { alertBox('圖上找不到這個位置', '可能換了新版圖，或構件設定改過。'); return; }
       const c = Core.center(m), r = 350 * V.u; fit([c[0] - r, c[1] - r, c[0] + r, c[1] + r]); select(m);
-    } }, img, el('div', null, el('b', null, `${q.bldg} ${q.floor}　${q.label}`), el('small', null, `近 ${q.near || '—'}・${q.last.by}・${when(q.last.ts)}${ph.length ? '・' + ph.length + ' 張照片' : ''}`), q.note && el('small', null, q.note)), el('span', { class: 'tag ' + q.status }, q.status === 'fail' ? '未通過' : q.hadFail ? '複查通過' : '通過')));
+    } }, img, el('div', null, el('b', null, `${q.bldg} ${q.floor}　${q.label}`), el('small', null, `近 ${q.near || '—'}・查驗：${[...new Set(q.items.map(i => i.by))].join('、')}・${when(q.last.ts)}${ph.length ? '・' + ph.length + ' 張照片' : ''}`), q.note && el('small', null, q.note)), el('span', { class: 'tag ' + q.status }, q.status === 'fail' ? '未通過' : q.hadFail ? '複查通過' : '通過')));
   }
 }
 const saveHidden = () => Promise.all([kv('hidden', S.hidden), kv('clean', S.clean)]).catch(saveFail);
 const layViews = () => [{ d: V.d, dc: V.dc, over: false }, ...(V.mode === 'plan' ? V.over.map(o => ({ d: o.d, dc: o.dc, over: true, L: o.L })) : [])];
+// 整類開關用「@類別」記：各樓層圖層名稱不一樣（52-車、150-車…），記類別才會每層都一起關
+const setGroup = (v, id, off) => { const k = layKey(v.d, v.over), h = S.hidden[k] = S.hidden[k] || {}; for (const l of Object.keys(h)) if (l[0] !== '@' && layGroup(l, v.d, v.over) === id) delete h[l]; h['@' + id] = off; };
 const setLayer = (v, l, off) => { const k = layKey(v.d, v.over); (S.hidden[k] = S.hidden[k] || {})[l] = off; };
 /* 圖層面板放在畫面下半部，開關時上面的圖立刻變，看得到效果 */
 function layersView() {
@@ -2245,7 +2269,7 @@ function layersView() {
   const p = $('#panel'), old = $('.scroll', p), top = p.dataset.lay && old ? old.scrollTop : 0, views = layViews();
   const redo = () => { saveHidden(); redraw(true); layersView(); };
   const names = [...GROUPS.map(g => [g[0], g[1]]), ['dup', '結構圖上重複的線']];
-  const rows = names.map(([id, name]) => { const items = views.flatMap(v => Object.keys(v.dc.layers).filter(l => layGroup(l, v.d, v.over) === id).map(l => ({ v, l, off: !!hiddenIn(v.dc, v.d, v.over)(l) }))); return { name, items, on: items.some(x => !x.off) }; }).filter(r => r.items.length);
+  const rows = names.map(([id, name]) => { const items = views.flatMap(v => Object.keys(v.dc.layers).filter(l => layGroup(l, v.d, v.over) === id).map(l => ({ v, l, off: !!hiddenIn(v.dc, v.d, v.over)(l) }))); return { id, name, items, on: items.some(x => !x.off) }; }).filter(r => r.items.length);
   const loose = views.flatMap(v => Object.keys(v.dc.layers).filter(l => !layGroup(l, v.d, v.over) && (S.hidden[layKey(v.d, v.over)] || {})[l]).map(l => ({ v, l })));
   const chk = (label, on, fn, small) => el('label', null, el('input', { type: 'checkbox', checked: on, onchange: e => fn(e.target.checked) }), el('span', null, label), small ? el('small', null, small) : '');
   p.replaceChildren(el('div', { class: 'ph' }, el('div', null, el('h2', null, '隱藏線條')), el('button', { 'aria-label': '關閉', onclick: closePanel }, '✕')),
@@ -2253,7 +2277,7 @@ function layersView() {
       el('div', { class: 'seg' }, [[true, '清爽畫面'], [false, '全部顯示']].map(([k, t]) => el('button', { class: S.clean === k && !(k === false && Object.values(S.hidden).some(h => Object.values(h).some(Boolean))) ? 'on' : '', onclick: () => { S.clean = k; S.hidden = {}; redo(); } }, t))),
       el('p', { style: 'margin:6px 0 10px;font-size:14px;color:var(--mut)' }, '清爽畫面只留牆、柱、梁、門窗、樓梯電梯和編號。每層樓都會一起套用。'),
       el('button', { class: 'pri big', style: 'width:100%', onclick: startHide }, '點線條來隱藏'),
-      rows.length ? el('div', { class: 'lays', style: 'max-height:none' }, rows.map(r => chk(r.name, r.on, v => { r.items.forEach(x => setLayer(x.v, x.l, !v)); redo(); }))) : '',
+      rows.length ? el('div', { class: 'lays', style: 'max-height:none' }, rows.map(r => chk(r.name, r.on, v => { new Set(r.items.map(x => x.v)).forEach(w => setGroup(w, r.id, !v)); redo(); }))) : '',
       loose.length ? [el('h3', { style: 'margin:16px 0 0;font-size:16px' }, '另外藏起來的'), el('div', { class: 'lays', style: 'max-height:none' }, loose.map(x => chk(x.l, false, () => { setLayer(x.v, x.l, false); redo(); }, x.v.over ? '疊上來的圖' : '')))] : '',
       el('details', { open: p.dataset.more === '1', ontoggle: e => { p.dataset.more = e.target.open ? '1' : ''; } }, el('summary', { style: 'min-height:48px;display:flex;align-items:center;cursor:pointer;color:var(--mut)' }, '▸ 所有圖層（和 AutoCAD 一樣的名稱）'),
         views.map(v => [views.length > 1 ? el('b', null, v.d.name) : '', el('div', { class: 'lays', style: 'max-height:none;margin-bottom:12px' }, Object.entries(v.dc.layers).sort((a, b) => b[1].count - a[1].count).map(([l, o]) => chk(l, !hiddenIn(v.dc, v.d, v.over)(l), on => { setLayer(v, l, !on); redo(); }, o.count + ' 個')))]))));
@@ -2265,7 +2289,7 @@ function startHide() {
   $('#panel').hidden = true; delete $('#panel').dataset.lay; hideLog = []; hideFrom = V.mode; V.hideViews = layViews(); V.mode = 'hide'; sayHide(); redraw(true);
 }
 function sayHide(msg) {
-  banner(msg || '點你不想看到的線或字，同一類會一起隱藏', hideLog.length ? el('button', { onclick: () => { for (const x of hideLog.pop()) { const h = S.hidden[x.key]; if (x.was === undefined) delete h[x.l]; else h[x.l] = x.was; } saveHidden(); sayHide('已復原'); redraw(true); } }, '復原') : '', el('button', { class: 'pri', onclick: () => { endHide(); redraw(true); } }, '完成'));
+  banner(msg || '點你不想看到的線或字，同一類會一起隱藏', hideLog.length ? el('button', { onclick: () => { S.hidden = JSON.parse(hideLog.pop()); saveHidden(); sayHide('已復原'); redraw(true); } }, '復原') : '', el('button', { class: 'pri', onclick: () => { endHide(); redraw(true); } }, '完成'));
 }
 function endHide() { V.mode = hideFrom; if (hideFrom === 'detail') banner(V.d.name, el('button', { class: 'pri', onclick: backToPlan }, '← 回平面圖')); else banner(''); }
 function hideAt(x, y) {
@@ -2278,13 +2302,10 @@ function hideAt(x, y) {
   });
   if (!best) { toast('這裡沒有線，放大一點再點'); return; }
   // 尺寸、雲線這種有分類的，平面圖和疊上來的圖一起關；沒分類的就關同名圖層。不然關掉上面那條，底下同樣的線又露出來
-  const { v, l } = best, id = layGroup(l, v.d, v.over), g = GROUPS.find(q => q[0] === id), done = [];
-  for (const w of V.hideViews) for (const n of Object.keys(w.dc.layers)) {
-    const hit = w === v && n === l || (g ? layGroup(n, w.d, w.over) === id : id !== 'dup' && n === l);
-    if (!hit || hiddenIn(w.dc, w.d, w.over)(n)) continue;
-    const key = layKey(w.d, w.over), h = S.hidden[key] = S.hidden[key] || {}; done.push({ key, l: n, was: h[n] }); h[n] = true;
-  }
-  hideLog.push(done); saveHidden();
+  const { v, l } = best, id = layGroup(l, v.d, v.over), g = GROUPS.find(q => q[0] === id);
+  hideLog.push(JSON.stringify(S.hidden));
+  for (const w of V.hideViews) { if (g || id === 'dup') { if (g || w === v) setGroup(w, id, true); } else if (l in w.dc.layers) setLayer(w, l, true); }
+  saveHidden();
   const plain = [[/WALL|牆/i, '牆'], [/COL|柱/i, '柱'], [/BEAM|GIRD|[梁樑]/i, '梁'], [/OPEN|WIN|DOOR|門|窗/i, '門窗'], [/STAIR|梯/i, '樓梯'], [/TE?XE?T|文字|CHIN/i, '文字']].find(q => q[0].test(l));
   sayHide(`已隱藏「${g ? g[1] : id === 'dup' ? '結構圖上重複的線' : plain ? plain[1] + '（' + l + '）' : l}」，可以繼續點`); redraw(true);
 }
