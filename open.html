@@ -117,6 +117,11 @@ table{border-collapse:collapse;font-size:14px;margin-top:6px}
 th,td{padding:5px 10px;border:1px solid var(--line);text-align:center;white-space:nowrap}
 td.y{color:var(--ok);font-weight:700}td.q{color:var(--acc);font-weight:700}td.x{color:var(--no);font-weight:700}
 .note{padding:10px 12px;margin-bottom:12px;border-left:4px solid var(--acc);background:var(--card);border-radius:0 10px 10px 0;font-size:15px}
+#gate{position:fixed;inset:0;z-index:30;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;background:var(--bg)}
+#gate h1{margin:0;font-size:28px}
+#gate p{margin:0;font-size:18px}
+#gate button{width:min(320px,84vw);margin-top:8px}
+#gate small{color:var(--mut);font-size:15px}
 #ask{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:18px;background:#000a}
 #ask>div{width:min(460px,100%);max-height:88vh;overflow:auto;padding:18px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
 #ask h3{margin:0 0 8px;font-size:20px}
@@ -157,6 +162,7 @@ td.y{color:var(--ok);font-weight:700}td.q{color:var(--acc);font-weight:700}td.x{
   <footer>輔助查閱用，施工與查驗以核准圖說為準<button id="sync" hidden></button></footer>
 </div>
 <section id="sheet" hidden></section>
+<section id="gate" hidden></section>
 <div id="ask" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="pickDxf" multiple hidden>
@@ -1803,7 +1809,7 @@ async function select(m, quiet) {
     el('div', { class: 'row' }, el('button', { id: 'shoot', onclick: () => $('#pickPhoto').click() }, '📷 拍照／選照片'), st ? el('button', { onclick: () => save('cancel') }, '取消查驗') : ''),
     ph, history(m),
     m.point ? el('button', { class: 'txt', onclick: () => delPoint(m) }, '刪除這個查驗點') : ''),
-    sync.cfg && !sync.sess ? el('div', { class: 'row act' }, el('button', { class: 'pri big', onclick: login }, '用 Google 登入，才能記錄')) : el('div', { class: 'row act' }, el('button', { class: 'ok big', onclick: () => save('pass') }, '✓ 通過'), el('button', { class: 'no big', onclick: () => save('fail') }, '✗ 未通過')));
+    el('div', { class: 'row act' }, el('button', { class: 'ok big', onclick: () => save('pass') }, '✓ 通過'), el('button', { class: 'no big', onclick: () => save('fail') }, '✗ 未通過')));
   p.hidden = false; $('.scroll', p).scrollTop = quiet ? top : 0;
   keepVisible(m); redraw(true); showPhotos(m, ph);
   if (m.cat !== 'point') { const list = await findDetails(m.cat, m.label, m.floor, m.bldg); if (S.sel === m) { await showDetail(slot, m, list, 0); if (S.sel === m && !quiet) { keepVisible(m); redraw(true); } } }   // 詳圖出來後面板會變高，再確認一次沒擋到
@@ -1876,7 +1882,6 @@ async function framed() {
 const ACT = { pass: '通過', fail: '未通過', cancel: '取消查驗' };
 async function save(action) {
   if (!S.sel) return;
-  if (sync.cfg && !sync.sess) { login(); return; }
   const m = S.sel, by = $('#by').value.trim(), note = $('#note').value.trim(), d = drawing(m.planId);
   if (!by) { $('#by').scrollIntoView({ block: 'center' }); $('#by').focus(); toast('先填查驗人員姓名'); return; }
   const r = { id: uid(), ts: new Date().toISOString(), bldg: m.bldg, floor: m.floor, cat: m.cat, label: m.label, planId: m.planId, x: m.rx, y: m.ry, tol: m.rtol, near: m.near, action, by, note, rev: revText(d), fileId: d.fileId, plan: d.name };
@@ -1960,7 +1965,9 @@ async function firstOutbox() {                                // 還沒有同步
 async function loadSync() {                                   // 連線設定也是加密檔，用專用連結的鑰匙解
   if (!online || !online.sync) return;
   const key = linkKey() || await kv('packKey');
-  if (!key || await kv('syncV') === online.sync.v) return;
+  if (!key) return;
+  sync.need = true;
+  if (await kv('syncV') === online.sync.v) return;
   try { const r = await fetch(online.sync.file + '?v=' + online.sync.v); sync.cfg = JSON.parse(new TextDecoder().decode(await unlock(new Uint8Array(await r.arrayBuffer()), key))); await kv('syncCfg', sync.cfg); await kv('syncV', online.sync.v); showSync(); } catch (e) { console.warn('同步設定讀不到', e); }
 }
 let soonT;
@@ -2013,13 +2020,23 @@ async function absorb(ev) {                                   // 套用雲端來
   await tx(names, 'readwrite', (...st) => { for (const [k, o, id] of W) { const s = st[names.indexOf(k)]; if (o) s.put(o); else s.delete(id); } });
   if (S.cur && V.dc && V.mode === 'plan') { rebuildMembers(); redraw(true); } else progress();
 }
+function gate() {                                              // 有圖、又是接試算表的版本：登入後才能用
+  const g = $('#gate'), on = !!(sync.cfg || sync.need) && !sync.sess && S.drawings.length > 0, off = navigator.onLine === false, k = on && [!!sync.cfg, sync.left, off].join();
+  g.hidden = !on; $('#app').inert = $('#sheet').inert = on;
+  if (!on || g.dataset.k === k) return;
+  g.dataset.k = k;
+  g.replaceChildren(el('h1', null, '工地查驗'), el('p', null, '使用前請先登入'),
+    sync.cfg ? el('button', { class: 'pri big', onclick: login }, '用 Google 登入') : el('button', { class: 'pri big', onclick: () => location.reload() }, '重新連線'),
+    sync.left ? el('small', null, `還有 ${sync.left} 筆紀錄沒上傳，登入後會自動補傳`) : '', off ? el('small', null, '現在沒有網路，連上後才能登入') : '');
+}
 function showSync() {
+  gate();
   const b = $('#sync'); b.hidden = !sync.cfg; if (!sync.cfg) return;
   const n = sync.left ? `，還有 ${sync.left} 筆沒上傳` : '';
-  b.className = !sync.sess || sync.left || sync.err ? 'wait' : '';
-  b.textContent = !sync.sess ? `還沒登入${n}，點這裡用 Google 登入` : sync.busy ? `同步中…${n}` : sync.err ? sync.err + (n || '，紀錄先存在手機') : sync.left ? `待上傳 ${sync.left} 筆` : `已同步 ${sync.at ? when(sync.at).slice(11) : ''}`;
+  b.className = sync.left || sync.err ? 'wait' : '';
+  b.textContent = sync.busy ? `同步中…${n}` : sync.err ? sync.err + (n || '，紀錄先存在手機') : sync.left ? `待上傳 ${sync.left} 筆` : `已同步 ${sync.at ? when(sync.at).slice(11) : ''}`;
 }
-$('#sync').onclick = () => { if (!sync.sess) login(); else soon(0); };
+$('#sync').onclick = () => soon(0);
 /* 登入：開 Google 的頁面確認身分，那邊按完，這邊就會收到。主畫面版的 iPhone 也能用，不靠彈出視窗回傳 */
 async function login(ev, back) {                               // back：手機切去登入頁時這頁被關掉重載，接著等同一組號碼
   if (!sync.cfg) return;
@@ -2032,16 +2049,17 @@ async function login(ev, back) {                               // back：手機�
   if (!res && ((await kv('login')) || {}).n === n) await kv('login', '');
   if (!res) { if (!stop) { ask.end(null); await box; alertBox('這次登入沒有完成', '超過時間了，請再按一次「用 Google 登入」。'); } return; }
   ask.end(null); await box;
-  sync.sess = { s: res.s, email: res.email }; await kv('sess', sync.sess); await kv('login', '');
+  const sess = sync.sess = { s: res.s, email: res.email }; await kv('login', '');
   let name = res.name;
   while (!name) { name = await ask({ title: '你的姓名', text: `${res.email}\n\n這個名字會寫在每一筆查驗紀錄上，之後只有管理的人能改。`, input: { value: S.by, hint: '例如：王小明' }, buttons: [{ t: '確定', v: true, k: 'pri' }] }); if (name) try { const r = await api({ op: 'name', name }); name = r.name || name; } catch (e) { name = ''; toast('網路不穩，再按一次'); } }
-  S.by = name; await kv('by', name); sync.err = ''; showSync();
+  S.by = name; await kv('by', name); await kv('sess', sess); sync.err = ''; showSync();
   await alertBox(`${name}，登入好了`, '你的查驗紀錄和照片會自動存到工地的 Google 試算表，其他查驗人員也看得到。沒網路時會先存在手機，有網路再補傳。');
-  if (S.sel) select(S.sel, true); soon(0);
+  if (S.sel) { const t = $('#note') && $('#note').value; select(S.sel, true); if (t && $('#note')) $('#note').value = t; } soon(0);
 }
 function syncCard() {
-  return el('div', { class: 'card' }, el('h3', null, '大家的紀錄'), sync.sess ? [el('p', null, `${S.by}（${sync.sess.email}）`), el('p', null, $('#sync').textContent)] : el('p', null, '登入後，紀錄會自動同步，大家都看得到。'),
-    el('div', { class: 'row' }, sync.sess ? [el('button', { class: 'pri', onclick: async () => { await syncNow(); settings('data'); } }, '立即同步'), el('button', { onclick: async () => { if (await sure('登出？', sync.left ? `還有 ${sync.left} 筆沒上傳，會先留在手機，下次登入再傳。` : '換人使用這支手機時請先登出。', '登出', 'pri')) { sync.sess = null; await kv('sess', ''); S.by = ''; await kv('by', ''); showSync(); settings('data'); } } }, '登出')] : el('button', { class: 'pri', onclick: login }, '用 Google 登入')));
+  if (!sync.sess) return '';
+  return el('div', { class: 'card' }, el('h3', null, '大家的紀錄'), el('p', null, `${S.by}（${sync.sess.email}）`), el('p', null, $('#sync').textContent),
+    el('div', { class: 'row' }, el('button', { class: 'pri', onclick: async () => { await syncNow(); if (sync.sess) settings('data'); else closeSheet(); } }, '立即同步'), el('button', { onclick: async () => { if (await sure('登出？', sync.left ? `還有 ${sync.left} 筆沒上傳，會先留在手機，下次登入再傳。` : '換人使用這支手機時請先登出。', '登出', 'pri')) { sync.sess = null; await kv('sess', ''); S.by = ''; await kv('by', ''); closeSheet(); showSync(); } } }, '登出')));
 }
 
 /* 自訂查驗點：沒有編號的東西（水電、消防、開口…）也能查 */
@@ -2151,18 +2169,19 @@ async function loadOnline(key) {
   } catch (e) { console.warn(e); await busy(); await alertBox('圖面沒有下載完', '請確認網路後再開一次。\n\n（' + e.message + '）'); refreshTop(); return; }
   try { $('#busy span').textContent = '解開圖面中…'; u8 = await unlock(u8, key); }
   catch (e) { await busy(); await alertBox('鑰匙不對', '這個連結打不開目前的圖面，請用最新的連結，或重新輸入鑰匙。'); await kv('packKey', ''); refreshTop(); return; }
-  if (await openPack(u8)) { await kv('packKey', key); await kv('packV', info.v); if (!iOS && location.hash) window.history.replaceState(null, '', location.pathname); }
+  if (await openPack(u8)) { await kv('packKey', key); if (!sync.cfg) await loadSync(); showSync(); await kv('packV', info.v); if (!iOS && location.hash) window.history.replaceState(null, '', location.pathname); }
 }
 async function askKey() { const k = cleanKey(await ask({ title: '輸入圖面鑰匙', text: '就是專用連結最後面 k= 後面那一串。', input: { hint: 'XXXX-XXXX-XXXX' }, buttons: [{ t: '載入圖面', v: true, k: 'pri' }, { t: '取消', v: null }] })); if (k) await loadOnline(k); }
 async function startOnline() {                                // 開啟時：有鑰匙就直接載入，不多問；之後有新圖才問
   await checkOnline();
   checking = false; refreshTop();
   if (!online) return;
+  await loadSync();
   const key = linkKey() || await kv('packKey'), have = await kv('packV');
   if (!key || have === online.v) return;
   if (S.drawings.length) { if (await ask({ title: '有新的圖面', text: `更新後，查驗紀錄和照片都會保留。\n大小約 ${(online.size / 1048576).toFixed(0)} MB。`, buttons: [{ t: '更新', v: true, k: 'pri' }, { t: '下次再說', v: false }] })) await loadOnline(key); return; }
   await loadOnline(key);
-  if (iOS && !fromIcon && S.drawings.length) await alertBox('圖載入好了', '現在就能用。\n\n要長期用的話，請按「分享 → 加入主畫面」，以後從主畫面的圖示打開。只放在 Safari 裡，太久沒開紀錄可能會被 iPhone 清掉。');
+  if (iOS && !fromIcon && S.drawings.length) await alertBox('圖載入好了', '建議先按「分享 → 加入主畫面」，再從主畫面的圖示打開來登入。\n\n主畫面和 Safari 要分開登入，之後固定用主畫面那個就好。只放在 Safari 裡，太久沒開紀錄可能會被 iPhone 清掉。');
 }
 async function exportPack() {
   if (!await sure('匯出圖包？', '圖包裡有圖面內容。請只傳給可以看這些圖的人，不要放到公開網站。', '匯出', 'pri')) return;
@@ -2343,7 +2362,7 @@ async function tabData(body) {
       el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片全部刪掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'clean', 'over', 'preset', 'packV', 'cloudAt'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
 }
 async function wipe(stores) { await tx(stores, 'readwrite', (...st) => { st.forEach(s => s.clear()); }); if (stores.includes('records')) { S.records = []; S.photos = []; S.points = []; if (V.dc && S.cur) rebuildMembers(); } }
-function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 12:47')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
+function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 12:55')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
 const theme = () => { document.documentElement.classList.toggle('light', S.light); V.snapCam = null; redraw(true); };
 
 /* ───────── 清單、圖層 ───────── */
@@ -2584,9 +2603,9 @@ $('#bar').onclick = async e => {
     if (c) await go(c.bldg, c.floor, c.planId);
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && isSecureContext) navigator.serviceWorker.register('sw.js').catch(e => console.warn('離線功能沒有啟用', e));
     if ('serviceWorker' in navigator && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { const t = setInterval(() => { if (['#panel', '#sheet', '#ask', '#busy'].every(q => $(q).hidden) && V.mode === 'plan') { clearInterval(t); location.reload(); } }, 800); });   // 工具有新版：等手上的事做完就重開
-    sync.cfg = await kv('syncCfg') || null; sync.sess = await kv('sess') || null; await firstOutbox(); showSync(); setInterval(() => { if (!document.hidden) soon(0); }, 60000); addEventListener('online', () => soon(0)); document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(0); });
+    sync.cfg = await kv('syncCfg') || null; sync.sess = await kv('sess') || null; await firstOutbox(); showSync(); setInterval(() => { if (!document.hidden) soon(0); }, 60000); addEventListener('online', () => soon(0)); addEventListener('offline', showSync); document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(0); });
     await startOnline();
-    await loadSync(); soon(0);
+    showSync(); soon(0);
     const p = await kv('login'); if (p && !sync.sess && sync.cfg) { if (Date.now() - p.at < 540000) login(null, p); else await kv('login', ''); }
   } catch (e) { console.error(e); alertBox('這個瀏覽器不能存資料', '請改用 Chrome、Edge 或 Safari 的一般視窗（不要用無痕模式）。\n\n（' + (e && e.message) + '）'); }
 })();
