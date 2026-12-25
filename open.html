@@ -82,6 +82,17 @@ footer{padding:3px 8px 4px;text-align:center;font-size:12px;color:var(--mut);bac
 .big{min-height:56px;font-size:19px}
 label.f{display:block;margin-top:10px;font-size:14px;color:var(--mut)}
 label.f>*{margin-top:3px;color:var(--tx);font-size:16px}
+.facts{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:0 0 8px;font-size:16px}
+.facts dt{color:var(--mut)}
+.facts dd{margin:0;font-weight:600}
+.cabnote{display:block;margin-bottom:8px;color:var(--mut)}
+.pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:8px}
+.pics button{padding:6px;display:flex;flex-direction:column;gap:4px;align-items:stretch;font-size:14px;cursor:zoom-in}
+.pics img{display:block;width:100%;height:110px;object-fit:contain;background:#fff;border-radius:6px}
+.bigpic{flex:1;overflow:auto;background:#fff;display:flex}
+.bigpic img{display:block;width:100%;height:auto;margin:auto;cursor:zoom-in}
+.bigpic img.in{width:max(240%,1000px);max-width:none;margin:0;cursor:zoom-out}
+.hint{margin:0;padding:8px 12px;text-align:center;color:var(--mut);font-size:14px}
 .photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
 .photos figure{margin:0;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
 .photos img{display:block;width:100%;height:120px;object-fit:cover;border-radius:8px}
@@ -1414,7 +1425,7 @@ const CATS0 = () => [
 const S = { drawings: [], cats: CATS0(), records: [], photos: [], links: [], points: [], by: '', cur: null, sel: null, hidden: {}, over: {}, clean: false, light: false, preset: null };
 const docs = new Map(), recogs = new Map(), idxs = new Map();
 const KINDS = { struct: '結構圖（樓板和它下面的梁）', arch: '平面圖（當層）', mep: '水電消防圖（當層）' }, kindOf = d => d.kind || Core.guessKind(d.name);
-const catName = id => id === 'point' ? '自訂點' : (S.cats.find(c => c.id === id) || {}).name || id;
+const catName = id => id === 'point' ? '自訂點' : id === 'cab' ? '廚具浴櫃' : (S.cats.find(c => c.id === id) || {}).name || id;
 const drawing = id => S.drawings.find(d => d.id === id);
 /* 套圖的座標：每張平面圖可以有 align＝{to 基準圖, m 轉換}。紀錄存原圖座標，要比對時才換算到基準圖，
    所以在結構圖查的柱，建築圖上也會變色；重新對準也不用改舊紀錄 */
@@ -1812,6 +1823,14 @@ function rebuildMembers() {
     const m = { cat: 'point', label: p.label, ax: p.x, ay: p.y, poly: null, ring: { x: p.x - o.dc.ox, y: p.y - o.dc.oy, r: 25 * o.u }, point: p, near: '', planId: o.id, u: o.u, floor: o.floor };
     V.members.push(o.L ? mv(m, o.L) : m);
   }
+  for (const q of layers) {                                   // 圖包裡附的廚具、浴櫃：位置和尺寸是照廠商圖放的
+    for (const c of (drawing(q.id) || {}).cabs || []) {
+      if (!c.floors.includes(q.floor)) continue;
+      const P = c.poly.map(([x, y]) => [x - q.dc.ox, y - q.dc.oy]), a = c.poly.map(p => p[0]), b = c.poly.map(p => p[1]);
+      const m = { cat: 'cab', label: c.label, ax: (Math.min(...a) + Math.max(...a)) / 2, ay: (Math.min(...b) + Math.max(...b)) / 2, poly: P, ring: null, cab: c, planId: q.id, u: q.u, floor: q.floor };
+      V.members.push(q.L ? mv(m, q.L) : m);
+    }
+  }
   const cols = V.members.filter(m => m.cat === 'col' && m.label).map(m => [Core.center(m), m.label]);   // 含借來的結構柱號，同編號的門窗才分得出是哪一樘
   for (const m of V.members) {
     if (!m.near && cols.length) { const c = Core.center(m); m.near = cols.reduce((b, q) => { const d = Math.hypot(q[0][0] - c[0], q[0][1] - c[1]); return !b || d < b[0] ? [d, q[1]] : b; }, null)[1]; }
@@ -1878,12 +1897,27 @@ async function select(m, quiet) {
     el('div', { class: 'row act' }, el('button', { class: 'ok big', onclick: () => save('pass') }, '✓ 通過'), el('button', { class: 'no big', onclick: () => save('fail') }, '✗ 未通過')));
   p.hidden = false; $('.scroll', p).scrollTop = quiet ? top : 0;
   keepVisible(m); redraw(true); showPhotos(m, ph);
-  if (m.cat !== 'point') { const list = await findDetails(m.cat, m.label, m.floor, m.bldg); if (S.sel === m) { await showDetail(slot, m, list, 0); if (S.sel === m && !quiet) { keepVisible(m); redraw(true); } } }   // 詳圖出來後面板會變高，再確認一次沒擋到
+  if (m.cab) showCab(slot, m);
+  else if (m.cat !== 'point') { const list = await findDetails(m.cat, m.label, m.floor, m.bldg); if (S.sel === m) { await showDetail(slot, m, list, 0); if (S.sel === m && !quiet) { keepVisible(m); redraw(true); } } }   // 詳圖出來後面板會變高，再確認一次沒擋到
 }
 function keepVisible(m) {                                     // 不要讓面板蓋住點到的構件
   const i = inset(), c = Core.center(m), q = toPx(...c), W = cv.width - i.r, H = cv.height - i.b, mg = 40 * dpr();
   if (q[0] > mg && q[0] < W - mg && q[1] > mg + ($('#banner').hidden ? 0 : 50) && q[1] < H - mg) return;
   V.cam.x = c[0] + (cv.width / 2 - W / 2) / V.cam.s; V.cam.y = c[1] - (cv.height / 2 - H / 2) / V.cam.s;
+}
+/* 廚具、浴櫃：先列尺寸，再放廠商的圖 */
+const picUrls = new Map();
+async function picUrl(id) { if (!picUrls.has(id)) { const f = await get('files', id); if (!f || !f.img) return ''; picUrls.set(id, URL.createObjectURL(new Blob([f.img], { type: 'image/png' }))); } return picUrls.get(id); }
+function showCab(slot, m) {
+  const c = m.cab;
+  slot.replaceChildren(el('dl', { class: 'facts' }, c.facts.map(([k, v]) => [el('dt', null, k), el('dd', null, v)])), el('small', { class: 'cabnote' }, ['單位公分', ...c.note].join('。') + '。'),
+    el('div', { class: 'pics' }, c.pics.map(([id, t]) => { const img = el('img', { alt: t }); picUrl(id).then(u => { if (u) img.src = u; }); return el('button', { onclick: () => bigPic(c, id, t) }, img, el('span', null, t)); })),
+    el('div', { class: 'cap' }, el('span', null, `來源：${c.from}，請核對是不是最新版`)));
+}
+async function bigPic(c, id, t) {                             // 點一下放大，再點縮回；放大時用手指拖著看
+  const img = el('img', { alt: t, src: await picUrl(id) }), box = el('div', { class: 'bigpic' }, img);
+  img.onclick = e => { const r = img.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height, b = box.getBoundingClientRect(); if (img.classList.toggle('in')) { const q = img.getBoundingClientRect(); box.scrollLeft = fx * q.width - (e.clientX - b.left); box.scrollTop = fy * q.height - (e.clientY - b.top); } };
+  sheet(`${c.label}　${t}`, closeSheet, c.pics.length > 1 ? el('div', { class: 'tabs' }, c.pics.map(([i, n]) => el('button', { class: i === id ? 'on' : '', onclick: () => bigPic(c, i, n) }, n))) : '', box, el('p', { class: 'hint' }, '點圖放大，再點一次縮小。圖上單位是公釐'));
 }
 async function showDetail(slot, m, list, i) {
   const frameBtn = el('button', { class: 'txt', onclick: () => startFrame(m) }, list.length ? '不對？自己框一個' : '自己框一個詳圖');
@@ -2299,8 +2333,10 @@ async function openPack(u8) {
       if (o && fresh) gone.push(o.fileId);
       up.push(Object.assign({}, n, o && o.align ? { align: o.align } : {}, { ok: true, history: o ? (fresh ? [...o.history, { fileName: o.fileName, rev: revText(o), importedAt: o.importedAt }] : o.history) : n.history || [] }));
     }
-    await tx(['files', 'drawings', 'idx'], 'readwrite', (a, b, c) => { gone.forEach(id => a.delete(id)); up.forEach(d => { a.put({ id: d.fileId, name: d.fileName, pack: data.get(d.fileId) }); b.put(d); }); (meta.idx || []).forEach(x => c.put(x)); });
-    for (const d of up) { const o = drawing(d.id); if (o) Object.assign(o, d); else S.drawings.push(d); }
+    const picIds = ds => new Set(ds.flatMap(d => (d.cabs || []).flatMap(c => c.pics.map(p => p[0])))), use = picIds([...up, ...S.drawings.filter(d => !up.some(u => u.id === d.id))]);
+    for (const id of picIds(S.drawings)) if (!use.has(id)) gone.push(id);
+    await tx(['files', 'drawings', 'idx'], 'readwrite', (a, b, c) => { gone.forEach(id => a.delete(id)); (meta.pics || []).forEach(p => a.put({ id: p.id, name: p.name, img: data.get(p.id) })); up.forEach(d => { a.put({ id: d.fileId, name: d.fileName, pack: data.get(d.fileId) }); b.put(d); }); (meta.idx || []).forEach(x => c.put(x)); });
+    for (const d of up) { const o = drawing(d.id); if (o) { delete o.cabs; Object.assign(o, d); } else S.drawings.push(d); }
     if (S.cats.every(c => !c.layers.length)) S.cats = meta.cats;
     else for (const n of meta.cats) { const o = S.cats.find(c => c.id === n.id); if (!o) S.cats.push(n); else { o.layers = [...new Set([...o.layers, ...n.layers])]; o.prefixes = [...new Set([...o.prefixes, ...n.prefixes])]; } }
     await kv('cats', S.cats); 
@@ -2349,7 +2385,8 @@ async function startOnline() {                                // 開啟時：有
   if (!online) return;
   await loadSync();
   const key = linkKey() || await kv('packKey'), have = await kv('packV');
-  if (!key || have === online.v) return;
+  const lack = async () => { for (const id of new Set(S.drawings.flatMap(d => (d.cabs || []).flatMap(c => c.pics.map(p => p[0]))))) if (!await get('files', id)) return true; return false; };   // 舊版程式抓的新圖包會少圖片，再抓一次
+  if (!key || (have === online.v && !await lack())) return;
   if (S.drawings.length) { if (await ask({ title: '有新的圖面', text: `更新後，查驗紀錄和照片都會保留。\n大小約 ${(online.size / 1048576).toFixed(0)} MB。`, buttons: [{ t: '更新', v: true, k: 'pri' }, { t: '下次再說', v: false }] })) await loadOnline(key); return; }
   await loadOnline(key);
   if (iOS && !fromIcon && S.drawings.length) await alertBox('圖載入好了', '建議先按「分享 → 加入主畫面」，再從主畫面的圖示打開來登入。\n\n主畫面和 Safari 要分開登入，之後固定用主畫面那個就好。只放在 Safari 裡，太久沒開紀錄可能會被 iPhone 清掉。');
@@ -2360,7 +2397,8 @@ async function exportPack() {
   try {
     const files = [];
     for (const d of S.drawings) { const f = await get('files', d.fileId); files.push({ id: d.fileId, data: f.pack || Core.packDoc(await doc(d)) }); }
-    const out = await gz(Core.joinPack({ v: 1, ts: new Date().toISOString(), cats: S.cats, over: S.over, drawings: S.drawings.map(({ region, ...d }) => d), idx: await all('idx') }, files), 'out');
+    const pics = []; for (const f of await all('files')) if (f.img) { pics.push({ id: f.id, name: f.name }); files.push({ id: f.id, data: f.img }); }
+    const out = await gz(Core.joinPack({ v: 1, ts: new Date().toISOString(), cats: S.cats, over: S.over, pics, drawings: S.drawings.map(({ region, ...d }) => d), idx: await all('idx') }, files), 'out');
     await busy(); await deliver(`工地圖包_${stamp()}.sitepack`, [out], 'application/octet-stream');
   } catch (e) { console.error(e); await busy(); alertBox('圖包沒有做成功', e.message); }
 }
@@ -2533,7 +2571,7 @@ async function tabData(body) {
       el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片、登入全部清掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'clean', 'over', 'preset', 'packV', 'cloudAt', 'sess', 'by', 'login'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
 }
 async function wipe(stores) { await tx(stores, 'readwrite', (...st) => { st.forEach(s => s.clear()); }); if (stores.includes('records')) { S.records = []; S.photos = []; S.points = []; if (V.dc && S.cur) rebuildMembers(); } }
-function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 15:33')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
+function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 15:50')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
 const theme = () => { document.documentElement.classList.toggle('light', S.light); V.snapCam = null; redraw(true); };
 
 /* ───────── 清單、圖層 ───────── */
