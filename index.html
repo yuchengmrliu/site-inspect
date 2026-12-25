@@ -1550,11 +1550,14 @@ function refreshTop() {
   f.hidden = $('#btnLayers').hidden = !fs.length;
   const e = $('#empty'), waiting = S.drawings.some(d => !d.ok);
   e.hidden = !!fs.length;
-  if (!fs.length) e.replaceChildren(el('h1', null, waiting ? '圖已匯入，還差確認' : S.drawings.length ? '還沒有平面圖' : '先匯入圖檔'),
-    el('p', null, waiting ? '請確認每張圖是平面圖還是詳圖、是哪幾層。' : S.drawings.length ? '目前匯入的都是詳圖。請再匯入平面圖，或到設定把圖別改成平面圖。' : '選「圖包」或 DXF 檔，可以一次選很多個。圖只會存在這台裝置，不會上傳。'),
-    el('button', { class: 'pri big', onclick: () => waiting || S.drawings.length ? settings('files') : $('#pickDxf').click() }, waiting ? '去確認' : S.drawings.length ? '打開設定' : '選圖檔'),
-    !S.drawings.length && online ? el('button', { onclick: async () => { const k = linkKey() || await kv('packKey'); if (k) loadOnline(k); else askKey(); } }, '從網路載入圖面') : '',
-    S.drawings.length ? '' : el('button', { class: 'txt', onclick: () => $('#pickBackup').click() }, '我有備份檔，要匯入'));
+  if (!fs.length) {
+    const load = async () => { const k = linkKey() || await kv('packKey'); if (k) loadOnline(k); else askKey(); }, web = /^http/.test(location.protocol);
+    const pick = main => el('button', { class: main ? 'pri big' : 'txt', onclick: () => $('#pickDxf').click() }, main ? '選圖檔' : '改用手機裡的圖檔'), bak = el('button', { class: 'txt', onclick: () => $('#pickBackup').click() }, '我有備份檔，要匯入');
+    if (S.drawings.length) e.replaceChildren(el('h1', null, waiting ? '圖已匯入，還差確認' : '還沒有平面圖'), el('p', null, waiting ? '請確認每張圖是平面圖還是詳圖、是哪幾層。' : '目前匯入的都是詳圖。請再匯入平面圖，或到設定把圖別改成平面圖。'), el('button', { class: 'pri big', onclick: () => settings('files') }, waiting ? '去確認' : '打開設定'));
+    else if (checking && web) e.replaceChildren(el('h1', null, '準備中…'));
+    else if (online) e.replaceChildren(el('h1', null, '載入工地圖面'), el('p', null, '按下面的按鈕就會自動下載，只要一次，之後沒網路也能用。'), el('button', { class: 'pri big', onclick: load }, '載入圖面'), pick(false), bak);
+    else e.replaceChildren(el('h1', null, '先匯入圖檔'), el('p', null, web ? '現在連不到網路上的圖。請確認網路後按「再試一次」，或選手機裡的圖檔。' : '選「圖包」或 DXF 檔，可以一次選很多個。圖只會存在這台裝置，不會上傳。'), web ? el('button', { class: 'pri big', onclick: async () => { await busy('連線中…'); await busy(); startOnline(); } }, '再試一次') : '', pick(!web), bak);
+  }
 }
 async function go(bldg, floor, planId, keep) {
   const ps = plans().filter(d => d.bldg === bldg && floorsOf(d).includes(floor)), d = ps.find(p => p.id === planId) || ps[0];
@@ -1914,7 +1917,7 @@ const cleanKey = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const linkKey = () => cleanKey((/[#&]k=([A-Za-z0-9-]+)/.exec(location.hash) || [])[1]);
 // iPhone 加到主畫面時要記住「含鑰匙的網址」，有 manifest 反而會被換成沒鑰匙的首頁，所以只給其他裝置用
 if (!iOS && /^http/.test(location.protocol)) document.head.append(el('link', { rel: 'manifest', href: 'manifest.webmanifest' }));
-let online = null;                                            // {v, file, size}：網址上目前那份圖包
+let online = null, checking = true;                                            // {v, file, size}：網址上目前那份圖包
 async function checkOnline() {
   if (!/^http/.test(location.protocol)) return;
   try { const r = await fetch('pack.json', { cache: 'no-store' }); online = r.ok ? await r.json() : null; } catch (e) { online = null; }   // 沒網路就用手機裡的
@@ -1939,15 +1942,15 @@ async function loadOnline(key) {
   if (await openPack(u8)) { await kv('packKey', key); await kv('packV', info.v); if (!iOS && location.hash) window.history.replaceState(null, '', location.pathname); }
 }
 async function askKey() { const k = cleanKey(await ask({ title: '輸入圖面鑰匙', text: '就是專用連結最後面 k= 後面那一串。', input: { hint: 'XXXX-XXXX-XXXX' }, buttons: [{ t: '載入圖面', v: true, k: 'pri' }, { t: '取消', v: null }] })); if (k) await loadOnline(k); }
-async function startOnline() {                                // 開啟時：第一次自動載入；之後有新圖才問
+async function startOnline() {                                // 開啟時：有鑰匙就直接載入，不多問；之後有新圖才問
   await checkOnline();
+  checking = false; refreshTop();
   if (!online) return;
   const key = linkKey() || await kv('packKey'), have = await kv('packV');
-  refreshTop();
   if (!key || have === online.v) return;
   if (S.drawings.length) { if (await ask({ title: '有新的圖面', text: `更新後，查驗紀錄和照片都會保留。\n大小約 ${(online.size / 1048576).toFixed(0)} MB。`, buttons: [{ t: '更新', v: true, k: 'pri' }, { t: '下次再說', v: false }] })) await loadOnline(key); return; }
-  if (iOS && !fromIcon && await ask({ title: '先加到主畫面', text: '1. 按 Safari 的「分享」按鈕\n2. 選「加入主畫面」\n3. 從主畫面的圖示打開，圖會自己載入\n\n這樣紀錄才不會被 iPhone 清掉。', buttons: [{ t: '知道了，我去加', v: true, k: 'pri' }, { t: '不用，直接在這裡看', v: false }] })) return;
   await loadOnline(key);
+  if (iOS && !fromIcon && S.drawings.length) await alertBox('圖載入好了', '現在就能用。\n\n要長期用的話，請按「分享 → 加入主畫面」，以後從主畫面的圖示打開。只放在 Safari 裡，太久沒開紀錄可能會被 iPhone 清掉。');
 }
 async function exportPack() {
   if (!await sure('匯出圖包？', '圖包裡有圖面內容。請只傳給可以看這些圖的人，不要放到公開網站。', '匯出', 'pri')) return;
