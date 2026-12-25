@@ -882,6 +882,11 @@ function twoPoint(q, p, k) {                                  // 手動：兩張
   const c = k * Math.cos(t), s = k * Math.sin(t), mx = (q[0][0] + q[1][0]) / 2, my = (q[0][1] + q[1][1]) / 2;
   return { m: [c, s, -s, c, (p[0][0] + p[1][0]) / 2 - c * mx + s * my, (p[0][1] + p[1][1]) / 2 - s * mx - c * my], err };
 }
+function colBoxes(cols, u) {                                 // 柱子靠在一起的算一棟，回傳每一棟的範圍（往外 3.5 公尺，含陽台）
+  const g = [];
+  for (const c of cols.filter(c => !c.stray)) { const n = g.filter(q => q.some(p => Math.hypot(p.x - c.x, p.y - c.y) < 1300 * u)); if (!n.length) g.push([c]); else { n[0].push(c); for (const o of n.slice(1)) { n[0].push(...o); g.splice(g.indexOf(o), 1); } } }
+  return g.filter(q => q.length >= 3).map(q => { const b = bboxOf(q.flatMap(c => [c.x, c.y])); return [b[0] - 350 * u, b[1] - 350 * u, b[2] + 350 * u, b[3] + 350 * u]; });
+}
 function compareCols(A, B, m, tolCm = 2) {                    // 套好之後逐根比：偏多少、大小差多少、哪邊少了
   const u = A.u, hit = matchCols(A.cols, B.cols, m, 100 * u), out = [], k = mScale(m), turn = Math.abs(m[1]) > Math.abs(m[0]);
   for (const [, i, j, dx, dy] of hit) {
@@ -915,7 +920,8 @@ function recognize(doc, cats, unitOpt, kind) {
       const boxes = c.mode === 'outline' ? shapes.filter(s => s.cat === c.id).map(s => s.b)
         : lineGroups(on(c), 900 * u).filter(b => Math.max(b[2] - b[0], b[3] - b[1]) >= 35 * u);
       const { L, B } = assign(ls, boxes, Math.max(150 * u, 0));
-      ls.forEach((l, i) => make(l, L.has(i) ? rectOf(boxes[L.get(i)]) : null));
+      // 平面圖上的「C1」多半是戶號（面積表），旁邊沒有柱框就不算柱
+      ls.forEach((l, i) => { if (L.has(i) || !(c.mode === 'outline' && kind && kind !== 'struct')) make(l, L.has(i) ? rectOf(boxes[L.get(i)]) : null); });
       boxes.forEach((b, j) => { if (!B.has(j)) report.orphans.push({ cat: c.id, x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, b }); });
     } else if (c.mode === 'parallel') {
       const segs = straightSegs(on(c), 8 * u), cols = shapes.map(s => s.b);
@@ -1170,7 +1176,9 @@ function xlsx(sheets) {
    室內實際用輕隔間，以平面圖為準；結構圖上只有外牆算數。外牆和分戶牆常畫在同一層，只能靠位置分：
    1) 從圖外往內淹水，碰到外圈的梁和柱停 → 圖外   2) 貼著矮牆的小空間是陽台，也算室外   3) 貼著室外的牆＝外牆，其餘＝室內牆 */
 const INNER = '室內牆（不採用）', RE_WALL = /^(S-)?WALL\d*$|牆/i, RE_PARAPET = /^WALL2$|女兒|矮牆/i, RE_LIGHT = /^WALL3$|輕隔間|隔間/i;
-function splitInner(doc, cats, u) {
+/* 一張圖裡有好幾棟、樓層不同（例如 14F 圖上的 C 棟其實是 R1F）：zones: [{name, floors, box}]，box 用原圖座標 */
+const zoneAt = (zones, x, y) => (zones || []).find(z => x >= z.box[0] && x <= z.box[2] && y >= z.box[1] && y <= z.box[3]);
+function splitInner(doc, cats, u, keep) {
   u = u || UNITS[inferUnit(doc, readLabels(doc.texts, compileCats(cats)))];
   const inCat = m => new Set(cats.filter(c => c.mode === m).flatMap(c => c.layers)), beams = inCat('parallel'), cols = inCat('outline');
   const isWall = p => RE_WALL.test(p.l) && !RE_PARAPET.test(p.l) && !cols.has(p.l) && !beams.has(p.l), frame = doc.prims.filter(p => beams.has(p.l) || cols.has(p.l)), walls = doc.prims.filter(isWall);
@@ -1202,7 +1210,7 @@ function splitInner(doc, cats, u) {
   const n0 = grow(out0, 8), n1 = grow(out1, 3), near = (x, y) => { const c = Math.floor((x - x0) / g), r = Math.floor((y - y0) / g); return c < 0 || r < 0 || c >= W || r >= H || n0[r * W + c] || n1[r * W + c]; };
   const prims = [], put = (p, pts, l) => prims.push({ pts, closed: false, fill: false, round: false, l, col: p.col, g: p.g, b: bboxOf(pts) });
   for (const p of doc.prims) {
-    if (!isWall(p)) { prims.push(p); continue; }
+    if (!isWall(p) || zoneAt(keep, (p.b[0] + p.b[2]) / 2 + doc.ox, (p.b[1] + p.b[3]) / 2 + doc.oy)) { prims.push(p); continue; }
     if (RE_LIGHT.test(p.l)) { prims.push(Object.assign({}, p, { l: INNER })); continue; }
     if (p.fill || p.round) { prims.push(near((p.b[0] + p.b[2]) / 2, (p.b[1] + p.b[3]) / 2) ? p : Object.assign({}, p, { l: INNER })); continue; }
     for (const [a, b, c, d] of segsOf(p)) {                   // 一條線可能前段貼外牆、後段進室內：分段判斷
@@ -1267,7 +1275,7 @@ function sheetsOf(doc, fileName) {
 }
 
 const load = buf => flatten(parseDxf(decode(buf)));
-return { guessKind, norm, parseFloors, floorCell, floorOrd, parseBldg, parseRev, compileCats, parseLabel, parseLabelList, parseTitle, load, extents, subDoc, findFrames, guessDrawing, guessLayers, recognize, center, pick, lineDist, detailIndex, matchDetail, sameSpot, groupRecords, xlsx, bboxOf, UNITS, mul, mPt, mInv, mScale, autoAlign, twoPoint, compareCols, splitInner, INNER, packDoc, unpackDoc, joinPack, splitPack, sheetsOf, hash };
+return { guessKind, norm, parseFloors, floorCell, floorOrd, parseBldg, parseRev, compileCats, parseLabel, parseLabelList, parseTitle, load, extents, subDoc, findFrames, guessDrawing, guessLayers, recognize, center, pick, lineDist, detailIndex, matchDetail, sameSpot, groupRecords, xlsx, bboxOf, UNITS, mul, mPt, mInv, mScale, autoAlign, twoPoint, compareCols, colBoxes, splitInner, zoneAt, INNER, packDoc, unpackDoc, joinPack, splitPack, sheetsOf, hash };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 </script>
@@ -1339,7 +1347,8 @@ async function setAlign(q, p, T, how) {
   upd.forEach(d => Object.assign(drawing(d.id), d));
 }
 const plans = () => S.drawings.filter(d => d.type === 'plan' && d.ok);
-const floorsOf = d => d.floors.length ? d.floors : [NOFLOOR];
+const floorsOf = d => d.floors.length ? [...new Set([...d.floors, ...(d.zones || []).flatMap(z => z.floors)])] : [NOFLOOR];
+const mainFirst = f => (a, b) => b.floors.includes(f) - a.floors.includes(f);   // 同一層有兩張時，整張都是這層的排前面
 const revText = d => d.rev || '匯入 ' + when(d.importedAt);
 
 async function doc(d) {
@@ -1350,7 +1359,7 @@ async function doc(d) {
     if (!f) throw new Error('找不到圖檔：' + d.name);
     const dc = f.pack ? Core.unpackDoc(f.pack) : Core.subDoc(Core.load(f.buf), d.region);
     // 地上層的室內牆以平面圖（輕隔間）為準，結構圖只留外牆；地下室和屋突的牆不動
-    return d.type === 'plan' && kindOf(d) === 'struct' && d.floors.length && d.floors.every(x => { const o = Core.floorOrd(x); return o > 0 && o < 100; }) ? Core.splitInner(dc, S.cats) : dc;
+    return d.type === 'plan' && kindOf(d) === 'struct' && d.floors.length && d.floors.every(x => { const o = Core.floorOrd(x); return o > 0 && o < 100; }) ? Core.splitInner(dc, S.cats, 0, d.zones) : dc;
   })();
   docs.set(d.fileId, p); p.catch(() => docs.delete(d.fileId));
   const using = new Set([V.d, ...V.over.map(o => o.d)].filter(Boolean).map(x => x.fileId));
@@ -1359,8 +1368,8 @@ async function doc(d) {
 }
 const catKey = () => JSON.stringify(S.cats);
 async function recog(d) {
-  const k = d.id + d.fileId + d.unit + kindOf(d) + catKey();
-  if (!recogs.has(k)) { const q = await doc(d); recogs.set(k, Core.recognize(q, S.cats, d.unit, kindOf(d))); }
+  const k = d.id + d.fileId + d.unit + kindOf(d) + JSON.stringify(d.zones || 0) + catKey();
+  if (!recogs.has(k)) { const q = await doc(d); const r = Core.recognize(q, S.cats, d.unit, kindOf(d)); if (d.zones) r.members.forEach(m => { const c = Core.center(m), z = Core.zoneAt(d.zones, c[0] + q.ox, c[1] + q.oy); if (z) m.zone = z; }); recogs.set(k, r); }
   return recogs.get(k);
 }
 async function detIndex(d) {
@@ -1437,7 +1446,7 @@ const groupOf = l => (GROUPS.find(g => g[2].test(l)) || [''])[0], CLEAN = new Se
 const layKey = (d, over) => (over ? '疊' : '') + (d.type === 'detail' ? 'detail' : kindOf(d));
 // 結構圖裡常常也畫了一份隔間牆：疊圖時和底圖重複的就叫 dup
 const layGroup = (l, d, over) => over && kindOf(d) === 'struct' && !/^(S-|WALL\d*$)|牆/i.test(l) && ['', 'paint'].includes(groupOf(l)) && !S.cats.some(c => c.layers.includes(l)) ? 'dup' : groupOf(l);
-const hiddenIn = (dc, d, over) => { const h = S.hidden[layKey(d, over)] || {}, plan = d.type !== 'detail'; return l => l in h ? h[l] : OFF.has(groupOf(l)) || (S.clean && plan && CLEAN.has(layGroup(l, d, over))) || (dc.layers[l] || {}).off; };
+const hiddenIn = (dc, d, over) => { const h = S.hidden[layKey(d, over)] || {}, plan = d.type !== 'detail'; return l => l in h ? h[l] : OFF.has(groupOf(l)) || ((S.clean || over) && plan && CLEAN.has(layGroup(l, d, over))) || (dc.layers[l] || {}).off; };
 function paint(ctx, dc, cam, W, H, hide, mid, o = {}) {      // o.m：這張圖→畫面基準圖的轉換；o.tint：整張單色；o.keep：不清底
   const s = cam.s, k = dpr(), m = o.m || [1, 0, 0, 1, 0, 0], z = Core.mScale(m), th = Math.atan2(m[1], m[0]);
   let v = [cam.x - W / 2 / s, cam.y - H / 2 / s, cam.x + W / 2 / s, cam.y + H / 2 / s];
@@ -1446,7 +1455,8 @@ function paint(ctx, dc, cam, W, H, hide, mid, o = {}) {      // o.m：這張圖�
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (!o.keep) { ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--cv'); ctx.fillRect(0, 0, W, H); }
   const world = () => ctx.setTransform(s, 0, 0, -s, W / 2 - cam.x * s, H / 2 + cam.y * s);
-  world(); ctx.transform(...m); ctx.lineWidth = 1.1 * k / s / z; ctx.lineJoin = 'round';
+  world(); ctx.transform(...m); ctx.lineWidth = 1.1 * k / s / z;
+  if (o.clip) { const c = new Path2D(); o.clip.forEach(b => c.rect(b[0], b[1], b[2] - b[0], b[3] - b[1])); ctx.save(); ctx.clip(c); ctx.lineWidth = 1.1 * k / s / z; } ctx.lineJoin = 'round';
   const vis = cells(dc).filter(c => see(c.b));
   for (const pass of [true, false]) for (const c of vis) for (const p of c.paths.values()) {
     if (p.fill !== pass || hide(p.l)) continue;
@@ -1463,6 +1473,7 @@ function paint(ctx, dc, cam, W, H, hide, mid, o = {}) {      // o.m：這張圖�
     const LH = px * 1.6, tot = px + (lines.length - 1) * LH;
     lines.forEach((x, i) => ctx.fillText(x, 0, px + i * LH - (1 - t.vy) * tot));
   }
+  if (o.clip) ctx.restore();
 }
 const cv = $('#cv'), ctx = cv.getContext('2d', { alpha: false });
 cv.width = 0;                                                 // 還沒量到畫面大小前先當 0，量到才縮放到全圖
@@ -1499,7 +1510,7 @@ function render() {
   wantFull = false;
   const t = performance.now();
   const plan = V.mode === 'plan' || V.mode === 'point' || (V.mode === 'hide' && hideFrom === 'plan'), over = plan ? V.over : [];
-  over.forEach((o, i) => paint(ctx, o.dc, V.cam, cv.width, cv.height, hiddenIn(o.dc, o.d, true), null, { m: o.L, tint: tintOf(i), keep: i > 0 }));
+  over.forEach((o, i) => paint(ctx, o.dc, V.cam, cv.width, cv.height, hiddenIn(o.dc, o.d, true), null, { m: o.L, tint: tintOf(i), keep: i > 0, clip: o.clip }));
   paint(ctx, V.dc, V.cam, cv.width, cv.height, hiddenIn(V.dc, V.d), plan ? overlay : null, { keep: over.length > 0 });
   V.ms = performance.now() - t;
   if (V.ms > 24) { V.snap.width = cv.width; V.snap.height = cv.height; V.snap.getContext('2d').drawImage(cv, 0, 0); V.snapCam = { ...V.cam }; }
@@ -1611,8 +1622,8 @@ function floorList() {
 function refreshTop() {
   const fs = floorList(), f = $('#floor'), c = S.cur;
   f.replaceChildren(...fs.map(x => el('option', { value: fkey(x.bldg, x.floor), selected: c && x.bldg === c.bldg && x.floor === c.floor }, (x.bldg ? x.bldg + ' ' : '') + x.floor)));
-  const ps = c ? plans().filter(d => d.bldg === c.bldg && floorsOf(d).includes(c.floor)) : [], p = $('#plan');
-  p.hidden = ps.length < 2; p.replaceChildren(...ps.map(d => el('option', { value: d.id, selected: c && d.id === c.planId }, d.name)));
+  const ps = c ? plans().filter(d => d.bldg === c.bldg && floorsOf(d).includes(c.floor)).sort(mainFirst(c.floor)) : [], p = $('#plan');
+  p.hidden = ps.length < 2; p.replaceChildren(...ps.map(d => el('option', { value: d.id, selected: c && d.id === c.planId }, d.name + (d.floors.includes(c.floor) ? '' : `（${(d.zones || []).filter(z => z.floors.includes(c.floor)).map(z => z.name).join('、')}）`))));
   $('#app').classList.toggle('none', !fs.length);
   f.hidden = $('#btnLayers').hidden = !fs.length;
   const e = $('#empty'), waiting = S.drawings.some(d => !d.ok);
@@ -1627,7 +1638,7 @@ function refreshTop() {
   }
 }
 async function go(bldg, floor, planId, keep) {
-  const ps = plans().filter(d => d.bldg === bldg && floorsOf(d).includes(floor)), d = ps.find(p => p.id === planId) || ps[0];
+  const ps = plans().filter(d => d.bldg === bldg && floorsOf(d).includes(floor)).sort(mainFirst(floor)), d = ps.find(p => p.id === planId) || ps[0];
   closePanel();
   if (!d) { S.cur = null; V.dc = null; refreshTop(); progress(); return; }
   const same = V.d && V.d.id === d.id && V.mode === 'plan' && V.fileId === d.fileId;
@@ -1659,7 +1670,7 @@ function roles(p, floor) {
   const k = kindOf(p), up = stepFloor(floor, 1), down = stepFloor(floor, -1), R = (id, kind, f, t, why) => ({ id, kind, f, t, why });
   const list = k === 'struct' ? [R('arch0', 'arch', floor, '樓板上面那層', '這片樓板上的隔間和門窗'), R('arch-1', 'arch', down, '梁下面那層', '站在這些梁底下看到的隔間'), R('mep-1', 'mep', down, '梁下面那層的水電', '')]
     : [R('struct0', 'struct', floor, '腳下樓板', '柱、樓板開口、踩著的這片版'), R('struct1', 'struct', up, '頭頂的梁', '抬頭看到的梁和樓板'), k === 'arch' ? R('mep0', 'mep', floor, '水電消防', '') : R('arch0', 'arch', floor, '平面圖', '')];
-  return list.map(r => Object.assign(r, { d: r.f && plans().find(d => d.id !== p.id && kindOf(d) === r.kind && d.bldg === p.bldg && floorsOf(d).includes(r.f)) }));
+  return list.map(r => Object.assign(r, { d: r.f && plans().slice().sort(mainFirst(r.f)).find(d => d.id !== p.id && kindOf(d) === r.kind && d.bldg === p.bldg && floorsOf(d).includes(r.f)) }));
 }
 async function link(q, p) {                                   // 確保兩張圖對準；圖換過新版就重對
   const T = relTo(q.id, p.id), stale = [q, p].some(d => d.align && drawing(d.align.to) && d.align.files !== d.fileId + drawing(d.align.to).fileId);
@@ -1678,7 +1689,8 @@ async function loadOver() {
       const T = await link(r.d, p);
       if (!T) { bad.push(r.t); continue; }
       const dc = await doc(r.d), q = await recog(r.d), L = Core.mul(Core.mul([1, 0, 0, 1, -V.dc.ox, -V.dc.oy], T), [1, 0, 0, 1, dc.ox, dc.oy]);
-      V.over.push({ d: r.d, dc, r: q, L, floor: r.f, role: r });
+      const clip = Core.colBoxes(q.cols, q.u).map(b => [b[0] - dc.ox, b[1] - dc.oy, b[2] - dc.ox, b[3] - dc.oy]);
+      V.over.push({ d: r.d, dc, r: q, L, floor: r.f, role: r, clip: clip.length ? clip : null });
     } catch (e) { console.warn(e); bad.push(r.t); }
   }
   // 建築平面圖上的柱通常沒寫編號：就算沒開套圖，也借腳下結構圖的柱號，讓柱點得到
@@ -1686,21 +1698,23 @@ async function loadOver() {
   const g = kindOf(p) !== 'struct' && !V.over.some(o => o.role.id === 'struct0') && roles(p, S.cur.floor).find(r => r.id === 'struct0');
   if (g && g.d) try { const T = await link(g.d, p); if (T) { const dc = await doc(g.d); V.ghost = { d: g.d, dc, r: await recog(g.d), L: Core.mul(Core.mul([1, 0, 0, 1, -V.dc.ox, -V.dc.oy], T), [1, 0, 0, 1, dc.ox, dc.oy]), floor: g.f, role: { id: 'ghost' } }; } } catch (e) { console.warn(e); }
   if (bad.length) toast(`「${bad.join('、')}」對不準，請到套圖手動對準`);
-  $('#btnOver').classList.toggle('on', V.over.length > 0);
+  $('#btnOver').classList.toggle('on', V.over.length > 0); $('#btnOver').lastChild.textContent = V.over.length ? '套圖中' : '套圖';
 }
 let warming = 0;
 async function warm() { const me = ++warming; for (const d of S.drawings) { if (d.type !== 'detail' || !d.ok) continue; await wait(60); if (me !== warming) return; try { await detIndex(d); } catch (e) { console.warn(e); } } }
 function rebuildMembers() {
   const { bldg, floor, planId } = S.cur, dc = V.dc, keep = S.sel && S.sel.key, near50 = 50 * V.u;
   const mv = (m, L) => { const k = Core.mScale(L), b = m.tb; return Object.assign({}, m, { poly: m.poly && m.poly.map(p => Core.mPt(L, ...p)), ring: m.ring && (([x, y]) => ({ x, y, r: m.ring.r * k }))(Core.mPt(L, m.ring.x, m.ring.y)), tb: b && Core.bboxOf([[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].flatMap(p => Core.mPt(L, ...p))) }); };
-  V.members = V.base.map(m => Object.assign({}, m, { planId, u: V.u }));
+  // 這個構件算哪一層：在分區裡就用分區的樓層，不然用整張圖的
+  const lv = (m, d, f) => { const fs = m.zone ? m.zone.floors : d.floors.length ? d.floors : [NOFLOOR]; return fs.includes(f) ? f : fs[0]; };
+  V.members = V.base.map(m => Object.assign({}, m, { planId, u: V.u, floor: lv(m, V.d, floor) }));
   const n = V.members.length, cols = V.members.filter(m => m.cat === 'col').map(m => [Core.center(m), m.label]);
   for (const o of [...V.over, V.ghost].filter(Boolean)) for (const m0 of o.r.members) {      // 疊上來那張的門窗、梁也能點；同一支柱只留一個
     if (o.role.id === 'ghost' && m0.cat !== 'col') continue;
     if (o.role.id === 'struct1' && m0.cat === 'col') continue;  // 頭頂那張圖上的柱是樓上的柱
     const m = mv(m0, o.L), c = Core.center(m);
-    if (V.members.slice(0, n).some(b => b.cat === m.cat && o.floor === floor && (m.cat === 'col' || b.label === m.label) && (q => Math.hypot(q[0] - c[0], q[1] - c[1]) < near50)(Core.center(b)))) continue;
-    V.members.push(Object.assign(m, { planId: o.d.id, u: o.r.u, floor: o.floor, role: o.role.t }));
+    if (V.members.slice(0, n).some(b => b.cat === m.cat && lv(m0, o.d, o.floor) === b.floor && (m.cat === 'col' || b.label === m.label) && (q => Math.hypot(q[0] - c[0], q[1] - c[1]) < near50)(Core.center(b)))) continue;
+    V.members.push(Object.assign(m, { planId: o.d.id, u: o.r.u, floor: lv(m0, o.d, o.floor), role: o.role.t }));
   }
   const layers = [{ id: planId, L: null, u: V.u, dc, floor }, ...V.over.map(o => ({ id: o.d.id, L: o.L, u: o.r.u, dc: o.dc, floor: o.floor }))];
   for (const p of S.points) {
@@ -1760,7 +1774,7 @@ async function select(m, quiet) {
   const slot = el('div', null, el('div', { class: 'none' }, m.cat === 'point' ? '自訂查驗點沒有詳圖' : '找詳圖中…'));
   const ph = el('div');
   p.replaceChildren(
-    el('div', { class: 'ph' }, el('div', null, el('h2', null, m.label), el('small', null, [m.bldg, m.floor + (m.role ? ' ' + m.role : ''), catName(m.cat), m.near && m.near !== m.label && '近 ' + m.near].filter(Boolean).join('・'))),
+    el('div', { class: 'ph' }, el('div', null, el('h2', null, m.label), el('small', null, [m.bldg, m.floor + (m.role ? ' ' + m.role : ''), m.zone && m.zone.name, catName(m.cat), m.near && m.near !== m.label && '近 ' + m.near].filter(Boolean).join('・'))),
       el('span', { class: 'tag ' + (st || '') }, st === 'pass' ? (m.group.hadFail ? '複查通過' : '通過') : st === 'fail' ? '未通過' : '未查驗'), el('button', { 'aria-label': '關閉', onclick: closePanel }, '✕')),
     el('div', { class: 'scroll' }, last && st && last.fileId && last.fileId !== d.fileId ? el('div', { class: 'note' }, `這筆是用舊版圖（${last.rev}）查的，圖已經換成 ${revText(d)}，建議再看一次。`) : '',
     m.guess ? el('p', { class: 'warn' }, '圖上沒標梁尺寸，範圍是猜的「?」') : '',
@@ -1970,7 +1984,7 @@ async function openPack(u8) {
     for (const d of up) { const o = drawing(d.id); if (o) Object.assign(o, d); else S.drawings.push(d); }
     if (S.cats.every(c => !c.layers.length)) S.cats = meta.cats;
     else for (const n of meta.cats) { const o = S.cats.find(c => c.id === n.id); if (!o) S.cats.push(n); else { o.layers = [...new Set([...o.layers, ...n.layers])]; o.prefixes = [...new Set([...o.prefixes, ...n.prefixes])]; } }
-    await kv('cats', S.cats); if (meta.over && !Object.keys(S.over).length) { S.over = meta.over; await kv('over', S.over); }
+    await kv('cats', S.cats); 
     recogs.clear(); idxs.clear(); docs.clear(); V.fileId = null;
     await busy(); toast(`匯入 ${up.length} 張圖`); closeSheet(); keepData();
     const fs = floorList(), c = S.cur && fs.find(x => x.bldg === S.cur.bldg && x.floor === S.cur.floor) ? S.cur : fs[0];
@@ -2123,7 +2137,7 @@ function fileCard(d) {
       el('label', { class: 'f' }, '棟別（沒分棟就空白）', inp(d.bldg, '例如 A棟', v => { d.bldg = v; })),
       el('label', { class: 'f' }, '圖面版次', inp(d.rev, '例如 V3 或日期', v => { d.rev = v; })),
       d.type === 'plan' && el('label', { class: 'f' }, '圖面單位', el('select', { onchange: async e => { d.unit = e.target.value; await save(); } }, [['auto', '自動判斷'], ['cm', '公分'], ['mm', '公釐'], ['m', '公尺']].map(([k, v]) => el('option', { value: k, selected: d.unit === k }, v))))),
-    show, d.history.length ? el('p', null, '換過的舊版：' + d.history.map(h => h.rev).join(' → ')) : '',
+    show, d.zones ? el('p', null, '這張圖裡另外算的：' + d.zones.map(z => z.name + ' ' + z.floors.join('、')).join('；')) : '', d.history.length ? el('p', null, '換過的舊版：' + d.history.map(h => h.rev).join(' → ')) : '',
     el('div', { class: 'row' }, el('button', { onclick: () => { replacing = d; $('#pickNew').click(); } }, '換新版'), el('button', { onclick: () => cut(d) }, '切圖'),
       el('button', { onclick: async () => {
         if (!await sure('移除這張圖？', d.name + '\n\n查驗紀錄和照片會留著，重新匯入同一張圖就會再對上。', '移除')) return;
@@ -2179,7 +2193,7 @@ async function report(out) {
       if (!r.members.length) card.append(el('p', { class: 'warn' }, '一個都沒認出來：請檢查「編號開頭」，或圖上的字是不是已經變成線條。'));
       const labels = [...new Map(r.members.map(m => [m.cat + '|' + m.label, m])).values()].sort((a, b) => a.cat.localeCompare(b.cat) || a.label.localeCompare(b.label, 'en', { numeric: true })), fs = floorsOf(d);
       const rows = [];
-      for (const m of labels) { const tds = []; for (const f of fs) { const q = await findDetails(m.cat, m.label, f, d.bldg, true); tds.push(!q.length ? el('td', { class: 'x' }, '✗') : q[0].from === 'none' ? el('td', { class: 'q' }, '?') : el('td', { class: 'y' }, '✓')); } rows.push(el('tr', null, el('th', null, m.label), tds)); }
+      for (const m of labels) { const tds = []; for (const f of fs) { if (!r.members.some(x => x.cat === m.cat && x.label === m.label && (x.zone ? x.zone.floors : floorsOf(Object.assign({}, d, { zones: 0 }))).includes(f))) { tds.push(el('td', null, '')); continue; } const q = await findDetails(m.cat, m.label, f, d.bldg, true); tds.push(!q.length ? el('td', { class: 'x' }, '✗') : q[0].from === 'none' ? el('td', { class: 'q' }, '?') : el('td', { class: 'y' }, '✓')); } rows.push(el('tr', null, el('th', null, m.label), tds)); }
       if (rows.length) card.append(el('p', null, '詳圖配對：✓ 找到　? 圖名沒寫樓層　✗ 找不到'), el('div', { class: 'tw' }, el('table', null, el('tr', null, el('th', null, '編號'), fs.map(f => el('th', null, f))), rows)));
       out.append(card);
     }
@@ -2199,7 +2213,7 @@ async function tabData(body) {
       el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片全部刪掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'clean', 'over', 'preset', 'packV'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
 }
 async function wipe(stores) { await tx(stores, 'readwrite', (...st) => { st.forEach(s => s.clear()); }); if (stores.includes('records')) { S.records = []; S.photos = []; S.points = []; if (V.dc && S.cur) rebuildMembers(); } }
-function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '不會。這個網頁沒有上傳功能，也設定成讓瀏覽器禁止它連到任何外部網站。放在網址上的圖面有加密，沒有專用連結的人打不開。沒有網路也能用。'))); }
+function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 11:52')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '不會。這個網頁沒有上傳功能，也設定成讓瀏覽器禁止它連到任何外部網站。放在網址上的圖面有加密，沒有專用連結的人打不開。沒有網路也能用。'))); }
 const theme = () => { document.documentElement.classList.toggle('light', S.light); V.snapCam = null; redraw(true); };
 
 /* ───────── 清單、圖層 ───────── */
@@ -2283,7 +2297,7 @@ async function overView() {
   closePanel();
   const p = drawing(S.cur.planId), k = kindOf(p), body = el('div', { class: 'body' });
   sheet('套圖', async () => { closeSheet(); await go(S.cur.bldg, S.cur.floor, S.cur.planId); }, body);
-  body.append(el('div', { class: 'note' }, `現在看的是「${p.name}」${S.cur.floor}。勾要疊上來的圖，換樓層時會自動跟著換。`));
+  body.append(el('div', { class: 'note' }, `現在看的是「${p.name}」${S.cur.floor}。都不勾就只看這一張。勾了會把那張圖的梁、柱和編號疊上來，換樓層時會自動跟著換。`));
   for (const r of roles(p, S.cur.floor)) {
     const on = (S.over[k] || []).includes(r.id), q = r.d, T = q && relTo(q.id, p.id), a = q && T && ((q.align && drawing(q.align.to) && q.align) || p.align), out = el('div'), i = V.over.findIndex(o => o.role.id === r.id);
     body.append(el('div', { class: 'card' },
@@ -2430,13 +2444,14 @@ $('#bar').onclick = async e => {
   try {
     DB = await openDb();
     for (const k of ['drawings', 'records', 'photos', 'links', 'points']) S[k] = await all(k);
-    S.cats = await kv('cats') || CATS0(); S.by = await kv('by') || ''; S.hidden = await kv('hidden') || {}; S.over = await kv('over') || {}; S.clean = !!await kv('clean'); S.light = !!await kv('light'); S.preset = await kv('preset') || null;
+    S.cats = await kv('cats') || CATS0(); S.by = await kv('by') || ''; S.hidden = await kv('hidden') || {}; S.over = await kv('over') || {}; if (!await kv('over1')) { S.over = {}; await kv('over', {}); await kv('over1', 1); }   // 早期版本預設就開套圖，太亂，改回只看一張
+     S.clean = !!await kv('clean'); S.light = !!await kv('light'); S.preset = await kv('preset') || null;
     theme(); refreshTop(); progress();
     if (!await kv('agreed')) { await ask({ title: '使用前請先看', text: NOTICE, buttons: [{ t: '我了解', v: true, k: 'pri' }] }); await kv('agreed', new Date().toISOString()); }
     const last = await kv('cur'), fs = floorList(), c = last && fs.find(f => f.bldg === last.bldg && f.floor === last.floor) ? last : fs[0];
     if (c) await go(c.bldg, c.floor, c.planId);
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && isSecureContext) navigator.serviceWorker.register('sw.js').catch(e => console.warn('離線功能沒有啟用', e));
-    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (['#panel', '#sheet', '#ask', '#busy'].every(q => $(q).hidden)) location.reload(); });   // 工具有新版：手上沒事才重開
+    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { const t = setInterval(() => { if (['#panel', '#sheet', '#ask', '#busy'].every(q => $(q).hidden) && V.mode === 'plan') { clearInterval(t); location.reload(); } }, 800); });   // 工具有新版：等手上的事做完就重開
     await startOnline();
   } catch (e) { console.error(e); alertBox('這個瀏覽器不能存資料', '請改用 Chrome、Edge 或 Safari 的一般視窗（不要用無痕模式）。\n\n（' + (e && e.message) + '）'); }
 })();
