@@ -40,6 +40,9 @@ textarea{resize:vertical;min-height:64px}
 #cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
 #banner{position:absolute;left:8px;right:8px;top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border-radius:12px;background:var(--card);border:1px solid var(--acc);box-shadow:0 4px 16px #0006;z-index:3}
 #banner span{flex:1 1 150px;min-width:0;font-size:15px}
+#banner .rule b,#banner .rule small{display:block}
+#banner .rule b{font-size:18px}
+#banner .rule small{opacity:.8}
 #empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;background:var(--bg);z-index:2}
 #empty h1{margin:0;font-size:24px}
 #empty p{margin:0;color:var(--mut);max-width:32em}
@@ -155,6 +158,7 @@ td.y{color:var(--ok);font-weight:700}td.q{color:var(--acc);font-weight:700}td.x{
     <button data-act="fit"><b>⤢</b>全圖</button>
     <button data-act="list"><b>☰</b>缺失清單<em id="failN" hidden></em></button>
     <button data-act="over" id="btnOver"><b>⧉</b>套圖</button>
+    <button data-act="measure"><b>↔</b>量尺寸</button>
     <button data-act="point"><b>＋</b>加查驗點</button>
     <button data-act="export"><b>⇩</b>匯出</button>
     <button data-act="settings"><b>⚙</b>設定</button>
@@ -825,6 +829,66 @@ function guessLayers(doc, cats, kind) {
   for (const c of all) res[c.id] = res[c.id] || [];
   return { layers: res, unit };
 }
+/* ───────── 量尺寸：點一下，往左右、上下量到牆 ─────────
+   門洞用門片的弧線補起來，窗和門的位置改用旁邊的牆面，量出來才是房間的淨尺寸 */
+const RWALL = /WALL|牆|COL|柱|BALUST|欄杆/i, ROPEN = /OPEN|DOOR|WIN|門|窗/i, RNOT = /編號|計算|預算|^平面圖原|^室內牆|裝飾|綠化|COLUMN0/i;
+function rayHit(segs, x, y, dx, dy, min) {
+  let b = null;
+  for (const s of segs) {
+    const ex = s.b[0] - s.a[0], ey = s.b[1] - s.a[1], D = dx * ey - dy * ex; if (Math.abs(D) < 1e-9) continue;
+    const ax = s.a[0] - x, ay = s.a[1] - y, t = (ax * ey - ay * ex) / D, v = (ax * dy - ay * dx) / D;
+    if (t > min && v >= -1e-6 && v <= 1 + 1e-6 && (!b || t < b.t)) b = { t, s };
+  }
+  return b;
+}
+function wallsOf(doc, u) {
+  const use = doc.prims.filter(p => !p.fill && !RNOT.test(p.l) && (RWALL.test(p.l) || ROPEN.test(p.l))), md = mainDir(use.filter(p => RWALL.test(p.l))), dir = md < .002 || md > Math.PI / 2 - .002 ? 0 : md;
+  const c = Math.cos(dir), s = Math.sin(dir), wall = [], open = [], arcs = [], swing = new Set(), doors = [];
+  for (const p of use) {
+    const q = [], w = RWALL.test(p.l); for (let i = 0; i < p.pts.length; i += 2) q.push([p.pts[i] * c + p.pts[i + 1] * s, p.pts[i + 1] * c - p.pts[i] * s]);
+    if (p.closed) q.push(q[0]);
+    if (!w && !p.closed && !p.round && q.length > 4) { arcs.push({ q, id: p.g && p.l + p.g }); continue; }
+    for (let i = 1; i < q.length; i++) if (Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]) > .5 * u) (w ? wall : open).push({ a: q[i - 1], b: q[i], id: p.g && p.l + p.g, open: !w });
+  }
+  for (const { q, id } of arcs) {                              // 門片的弧：圓心是鉸鏈，半徑是門寬
+    const [x1, y1] = q[0], [x2, y2] = q[q.length >> 1], [x3, y3] = q[q.length - 1], D = 2 * (x1 * (y2 - y3) + x2 * (y3 - y1) + x3 * (y1 - y2)); if (Math.abs(D) < 1e-6) continue;
+    const f = (x, y) => x * x + y * y, h = [(f(x1, y1) * (y2 - y3) + f(x2, y2) * (y3 - y1) + f(x3, y3) * (y1 - y2)) / D, (f(x1, y1) * (x3 - x2) + f(x2, y2) * (x1 - x3) + f(x3, y3) * (x2 - x1)) / D], r = Math.hypot(x1 - h[0], y1 - h[1]);
+    if (r < 30 * u || r > 160 * u || q.some(([x, y]) => Math.abs(Math.hypot(x - h[0], y - h[1]) - r) > r * .03)) continue;
+    if (id) swing.add(id); doors.push({ h, r, e: [q[0], q[q.length - 1]] });
+  }
+  const beyond = (p, ux, uy) => Math.min(...[-8, -4, -1.5, 1.5, 4, 8].map(o => (rayHit(wall, p[0] - uy * o * u, p[1] + ux * o * u, ux, uy, 0) || { t: 1e9 }).t)), shut = [];
+  for (const d of doors) {                                     // 弧的兩端，一端是打開的門片，一端是門框：往外碰得到牆的才是門框
+    const dirs = d.e.map(e => [(e[0] - d.h[0]) / d.r, (e[1] - d.h[1]) / d.r]);
+    let go = d.e.map((e, i) => doors.some(o => Math.hypot(o.h[0] - d.h[0], o.h[1] - d.h[1]) > 6 * u && o.e.some(q => Math.hypot(q[0] - e[0], q[1] - e[1]) < 6 * u)) ? 0 : beyond(e, ...dirs[i]));
+    if (Math.min(...go) > 25 * u) go = dirs.map(([x, y]) => beyond(d.h, -x, -y));
+    const i = go[0] <= go[1] ? 0 : 1, k = 12 * u; if (go[i] > 25 * u) continue;
+    const [x, y] = dirs[i]; shut.push({ a: [d.h[0] - x * k, d.h[1] - y * k], b: [d.e[i][0] + x * k, d.e[i][1] + y * k], open: true });
+  }
+  return { u, c, s, wall, all: [...wall, ...open.filter(o => !swing.has(o.id)), ...shut] };
+}
+function toWall(w, x, y, dx, dy) {                            // 從這點往一個方向，多遠會碰到牆面
+  const u = w.u, h = rayHit(w.all, x, y, dx, dy, .5 * u); if (!h) return null;
+  if (!h.s.open) return h.t;
+  const f = q => (q[1] - y) * dx - (q[0] - x) * dy, o = [f(h.s.a), f(h.s.b)].sort((a, b) => a - b), c = []; let near = 1e9;   // 緊鄰這個門窗的牆面
+  for (const s of w.wall) {
+    const ex = s.b[0] - s.a[0], ey = s.b[1] - s.a[1]; if (Math.abs(ex * dx + ey * dy) > .02 * Math.hypot(ex, ey)) continue;
+    const t = (s.a[0] - x) * dx + (s.a[1] - y) * dy; if (t <= .5 * u || Math.abs(t - h.t) > 25 * u) continue;
+    const a = f(s.a), b = f(s.b), g = Math.max(0, Math.min(a, b) - o[1], o[0] - Math.max(a, b)); if (g < 200 * u) { c.push([g, t]); near = Math.min(near, g); }
+  }
+  return c.length ? Math.min(...c.filter(q => q[0] <= near + 3 * u).map(q => q[1])) : h.t;
+}
+/* 回傳點的位置的橫、直，以及整間最長的橫、直。量不到牆的方向就沒有 */
+function roomAt(w, px, py) {
+  const { u, c, s } = w, x = px * c + py * s, y = py * c - px * s, back = (a, b) => [a * c - b * s, a * s + b * c];
+  const span = (x, y, v) => { const a = toWall(w, x, y, v ? 0 : -1, v ? -1 : 0), b = toWall(w, x, y, v ? 0 : 1, v ? 1 : 0); return a == null || b == null || a + b > 5000 * u ? null : { d: (a + b) / u, lo: a, hi: b, p: v ? back(x, y - a) : back(x - a, y), q: v ? back(x, y + b) : back(x + b, y) }; };
+  const best = (at, lo, hi, v) => {                            // 每 5 公分量一次；連續 25 公分都這麼長才算，不會被縫隙騙
+    const r = [], n = 5, st = 5 * u; for (let i = Math.ceil(-lo / st); i * st < hi; i++) if (Math.min(i * st + lo, hi - i * st) > 2 * u) r.push([i, v ? span(x + i * st, y, true) : span(x, y + i * st, false)]);
+    const g = []; for (let i = 0; i + n <= r.length; i++) { const k = r.slice(i, i + n); if (k.every(q => q[1])) g.push(k.reduce((p, q) => q[1].d < p[1].d ? q : p)[1]); }
+    const top = Math.max(0, ...g.map(q => q.d)), same = g.filter(q => q.d > top - 1); return top > at.d + 5 ? same[same.length >> 1] : at;   // 畫在那一段的中間，看得清楚
+  };
+  const h = span(x, y, false), v = span(x, y, true);
+  return h || v ? { h, v, H: h && v ? best(h, v.lo, v.hi, false) : h, V: h && v ? best(v, h.lo, h.hi, true) : v } : null;
+}
 /* ───────── 套圖：用柱位把 B 圖對到 A 圖 ───────── */
 const mPt = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 const mScale = m => Math.hypot(m[0], m[1]);
@@ -1299,7 +1363,7 @@ function sheetsOf(doc, fileName) {
 }
 
 const load = buf => flatten(parseDxf(decode(buf)));
-return { guessKind, norm, parseFloors, floorCell, floorOrd, parseBldg, parseRev, compileCats, parseLabel, parseLabelList, parseTitle, load, extents, subDoc, findFrames, guessDrawing, guessLayers, recognize, center, pick, lineDist, detailIndex, matchDetail, sameSpot, groupRecords, xlsx, bboxOf, UNITS, mul, mPt, mInv, mScale, autoAlign, twoPoint, compareCols, colBoxes, splitInner, zoneAt, tagParking, PARKNO, INNER, packDoc, unpackDoc, joinPack, splitPack, sheetsOf, hash };
+return { guessKind, norm, parseFloors, floorCell, floorOrd, parseBldg, parseRev, compileCats, parseLabel, parseLabelList, parseTitle, load, extents, subDoc, findFrames, guessDrawing, guessLayers, recognize, center, pick, lineDist, detailIndex, matchDetail, sameSpot, groupRecords, xlsx, bboxOf, UNITS, mul, mPt, mInv, mScale, autoAlign, wallsOf, roomAt, twoPoint, compareCols, colBoxes, splitInner, zoneAt, tagParking, PARKNO, INNER, packDoc, unpackDoc, joinPack, splitPack, sheetsOf, hash };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 </script>
@@ -1533,7 +1597,7 @@ function render() {
   }
   wantFull = false;
   const t = performance.now();
-  const plan = V.mode === 'plan' || V.mode === 'point' || (V.mode === 'hide' && hideFrom === 'plan'), over = plan ? V.over : [];
+  const plan = V.mode === 'plan' || V.mode === 'point' || V.mode === 'measure' || (V.mode === 'hide' && hideFrom === 'plan'), over = plan ? V.over : [];
   over.forEach((o, i) => paint(ctx, o.dc, V.cam, cv.width, cv.height, hiddenIn(o.dc, o.d, true), null, { m: o.L, tint: tintOf(i), keep: i > 0, clip: o.clip }));
   paint(ctx, V.dc, V.cam, cv.width, cv.height, hiddenIn(V.dc, V.d), plan ? overlay : null, { keep: over.length > 0 });
   V.ms = performance.now() - t;
@@ -1558,6 +1622,7 @@ function overlay(c, world, s, k) {
 }
 const tintOf = i => (S.light ? ['#c2410c', '#7c3aed', '#0e7490'] : ['#ff9a4d', '#c08bff', '#4dd6e8'])[i % 3];
 function drawFrame() {
+  if (V.mode === 'measure' && V.rule) drawRule();
   V.marks.forEach(([x, y], i) => { const p = toPx(x, y), r = 13 * dpr(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.strokeStyle = ctx.fillStyle = '#ff3b6b'; ctx.lineWidth = 2.5 * dpr(); ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.moveTo(p[0] - r * 1.6, p[1]); ctx.lineTo(p[0] + r * 1.6, p[1]); ctx.moveTo(p[0], p[1] - r * 1.6); ctx.lineTo(p[0], p[1] + r * 1.6); ctx.stroke(); ctx.font = `800 ${20 * dpr()}px system-ui`; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(i + 1, p[0] + r, p[1] - r); });
   if (!V.frame) return;
   const [a, b, c, d] = V.frame, p = toPx(a, b), q = toPx(c, d);
@@ -1778,6 +1843,7 @@ async function tap(px) {
   if (V.mode === 'hide') return hideAt(...w);
   if (V.mode === 'pts') return V.onPt(w);
   if (V.mode === 'point') return addPoint(w);
+  if (V.mode === 'measure') return measureAt(w);
   if (V.mode !== 'plan') return;
   const hits = Core.pick(V.members, w[0], w[1], 16 * dpr() / V.cam.s);
   if (!hits.length) { closePanel(); return; }
@@ -2118,6 +2184,55 @@ function syncCard() {
     el('div', { class: 'row' }, el('button', { class: 'pri', onclick: async () => { await syncNow(); if (sync.sess) settings('data'); else closeSheet(); } }, '立即同步'), el('button', { onclick: async () => { if (await sure('登出？', sync.left ? `還有 ${sync.left} 筆沒上傳，會先留在手機，下次登入再傳。` : '換人使用這支手機時請先登出。', '登出', 'pri')) { sync.sess = null; await kv('sess', ''); S.by = ''; await kv('by', ''); closeSheet(); showSync(); } } }, '登出')));
 }
 
+/* 量尺寸：點房間空白處量長寬；或點兩個點量任何東西 */
+function measureMode(two) {
+  if (!S.cur || !V.dc) return;
+  if (V.mode !== 'plan' && V.mode !== 'measure') backToPlan();
+  closePanel(); V.mode = 'measure'; V.rule = { two: !!two, pts: [], room: null }; sayMeasure(); redraw(true);
+}
+function endMeasure() { if (V.mode !== 'measure') return; V.mode = 'plan'; V.rule = null; banner(''); redraw(true); }
+function sayMeasure() {
+  const r = V.rule, q = r.room, n = (a, b) => `${a ? cm(a.d) : '？'} × ${b ? cm(b.d) : '？'}`, wide = q && q.h && q.v && (q.H !== q.h || q.V !== q.v);
+  const [p1, p2] = r.pts, d = p2 && [Math.abs(p1[0] - p2[0]) / V.u, Math.abs(p1[1] - p2[1]) / V.u];
+  const msg = r.two ? d ? [el('b', null, `橫 ${cm(d[0])}、直 ${cm(d[1])} 公分`), el('small', null, `兩點直線 ${cm(Math.hypot(...d))} 公分。再點就重新量`)] : p1 ? '再點第二個點（例如對角）' : '點第一個點，會自動吸到線的端點'
+    : q ? [wide ? [el('b', null, `整間 ${n(q.H, q.V)} 公分`), el('small', null, `點的位置 ${n(q.h, q.v)}`)] : el('b', null, `${n(q.h, q.v)} 公分`), el('small', null, '橫 × 直，牆面到牆面，沒扣磁磚')] : '點房間中間空白的地方，就會量出長寬';
+  banner(el('span', { class: 'rule' }, msg), el('button', { onclick: () => measureMode(!r.two) }, r.two ? '量房間' : '量兩點'), el('button', { class: 'pri', onclick: endMeasure }, '結束'));
+}
+function measureAt(w) {
+  const r = V.rule;
+  if (r.two) { if (r.pts.length === 2) r.pts = []; r.pts.push(snap(V.dc, V.d, w[0], w[1], 22 * dpr() / V.cam.s) || w); }
+  else {
+    const ws = V.dc.walls = V.dc.walls && V.dc.walls.u === V.u ? V.dc.walls : Core.wallsOf(V.dc, V.u), q = ws.wall.length ? Core.roomAt(ws, w[0], w[1]) : null;
+    if (!ws.wall.length) { toast('這張圖認不出牆，改成量兩點'); measureMode(true); return; }
+    if (!q) { toast('這裡量不到牆，換個位置再點'); return; }
+    if ([q.h, q.v].some(s => s && s.d < 25)) { toast('點到牆或管道間了，點房間中間空白的地方'); return; }
+    r.room = q;
+  }
+  sayMeasure(); redraw(true);
+}
+function drawRule() {
+  const r = V.rule, k = dpr(), css = getComputedStyle(document.documentElement).getPropertyValue('--acc');
+  const line = (a, b, t, at, dash) => {
+    const p = toPx(...a), q = toPx(...b), L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = -(q[1] - p[1]) / L * 7 * k, ny = (q[0] - p[0]) / L * 7 * k;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.strokeStyle = css; ctx.lineWidth = 2.5 * k; ctx.setLineDash(dash ? [8 * k, 6 * k] : []);
+    ctx.beginPath(); ctx.moveTo(...p); ctx.lineTo(...q); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); for (const e of [p, q]) { ctx.moveTo(e[0] - nx, e[1] - ny); ctx.lineTo(e[0] + nx, e[1] + ny); } ctx.stroke();
+    ctx.font = `700 ${16 * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const w = ctx.measureText(t).width + 12 * k; if (L < Math.max(w * 1.6, 60 * k)) return;   // 太小會把圖蓋住，數字看上面那一列就好
+    const x = p[0] + (q[0] - p[0]) * at, y = p[1] + (q[1] - p[1]) * at;
+    ctx.fillStyle = css; ctx.fillRect(x - w / 2, y - 12 * k, w, 24 * k); ctx.fillStyle = '#1a1a1a'; ctx.fillText(t, x, y + k);
+  };
+  if (r.two) {
+    const [a, b] = r.pts;
+    if (b) { const c = [b[0], a[1]]; if (Math.abs(a[0] - b[0]) > V.u) line(a, c, cm(Math.abs(a[0] - b[0]) / V.u), .5); if (Math.abs(a[1] - b[1]) > V.u) line(c, b, cm(Math.abs(a[1] - b[1]) / V.u), .5); }
+    for (const e of r.pts) { const p = toPx(...e); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#ff3b6b'; ctx.beginPath(); ctx.arc(p[0], p[1], 6 * k, 0, 7); ctx.fill(); }
+  } else if (r.room) {
+    const { h, v, H, V: L } = r.room;
+    if (H && H !== h) line(H.p, H.q, cm(H.d), .25, true); if (L && L !== v) line(L.p, L.q, cm(L.d), .7, true);
+    if (h) line(h.p, h.q, cm(h.d), .75); if (v) line(v.p, v.q, cm(v.d), .25);
+  }
+}
+
 /* 自訂查驗點：沒有編號的東西（水電、消防、開口…）也能查 */
 function pointMode() { if (!S.cur) return; if (V.mode !== 'plan') backToPlan(); closePanel(); V.mode = 'point'; banner('點一下圖面，在那個位置加一個查驗點', el('button', { onclick: () => { V.mode = 'plan'; banner(''); } }, '取消')); }
 async function addPoint(w) {
@@ -2418,7 +2533,7 @@ async function tabData(body) {
       el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片、登入全部清掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'clean', 'over', 'preset', 'packV', 'cloudAt', 'sess', 'by', 'login'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
 }
 async function wipe(stores) { await tx(stores, 'readwrite', (...st) => { st.forEach(s => s.clear()); }); if (stores.includes('records')) { S.records = []; S.photos = []; S.points = []; if (V.dc && S.cur) rebuildMembers(); } }
-function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 15:14')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
+function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 15:33')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
 const theme = () => { document.documentElement.classList.toggle('light', S.light); V.snapCam = null; redraw(true); };
 
 /* ───────── 清單、圖層 ───────── */
@@ -2635,9 +2750,11 @@ $('#pickBackup').onchange = async e => {
 /* ───────── 啟動 ───────── */
 $('#floor').onchange = e => { const [b, f] = e.target.value.split('|'); go(b, f, S.cur && S.cur.planId); };
 $('#plan').onchange = e => go(S.cur.bldg, S.cur.floor, e.target.value);
-$('#btnLayers').onclick = layersView;
+$('#btnLayers').onclick = () => { endMeasure(); layersView(); };
 $('#bar').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.act === 'measure') { if (V.mode === 'measure') endMeasure(); else measureMode(); return; }
+  if (b.dataset.act !== 'fit') endMeasure();
   switch (b.dataset.act) {
     case 'fit': fitMain(true); break;
     case 'list': listView(); break;
