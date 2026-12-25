@@ -2021,15 +2021,18 @@ function showSync() {
 }
 $('#sync').onclick = () => { if (!sync.sess) login(); else soon(0); };
 /* 登入：開 Google 的頁面確認身分，那邊按完，這邊就會收到。主畫面版的 iPhone 也能用，不靠彈出視窗回傳 */
-async function login() {
+async function login(ev, back) {                               // back：手機切去登入頁時這頁被關掉重載，接著等同一組號碼
   if (!sync.cfg) return;
-  const n = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join(''), url = sync.cfg.login + '?n=' + n, w = window.open(url, '_blank');
+  const n = back ? back.n : [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join(''), end = (back ? back.at : Date.now()) + 570000, url = sync.cfg.login + '?n=' + n;
+  if (!back) kv('login', { n, at: Date.now() }).catch(() => {});
+  const w = back || window.open(url, '_blank');
   let stop = false, res = null;
-  const box = ask({ title: '用 Google 登入', text: w ? '已經開了 Google 的登入頁。請在那一頁確認號碼一樣，按「是我本人」，再回來這裡。' : '請按下面打開登入頁，確認號碼一樣，按「是我本人」，再回來這裡。', body: el('div', null, el('div', { class: 'pair' }, n.slice(0, 4).toUpperCase()), el('a', { href: url, target: '_blank', rel: 'noopener', style: 'display:block;text-align:center;padding:12px;color:inherit' }, w ? '沒有跳出來？點這裡打開' : '打開 Google 登入頁')), buttons: [{ t: '取消', v: null }] }).then(() => { stop = true; });
-  for (let i = 0; i < 220 && !stop && !res; i++) { await wait(document.hidden ? 1000 : 2500); if (stop) break; try { const r = await api({ op: 'who', n }); if (r.err === 'off') { ask.end(null); await box; alertBox('這個帳號被停用了', '請找管理的人，在試算表的「人員」把狀態改回「可使用」。'); return; } if (r.s) res = r; } catch (e) { /* 剛切回來網路還沒好，再試 */ } }
-  if (!res) { if (!stop) ask.end(null); return; }
+  const box = ask({ title: '用 Google 登入', text: back ? '正在確認剛剛的登入。如果還沒按「是我本人」，請先回那一頁按。' : w ? '已經開了 Google 的登入頁。請在那一頁確認號碼一樣，按「是我本人」，再回來這裡。' : '請按下面打開登入頁，確認號碼一樣，按「是我本人」，再回來這裡。', body: el('div', null, el('div', { class: 'pair' }, n.slice(0, 4).toUpperCase()), el('a', { href: url, target: '_blank', rel: 'noopener', style: 'display:block;text-align:center;padding:12px;color:inherit' }, w ? '沒有跳出來？點這裡打開' : '打開 Google 登入頁')), buttons: [{ t: '取消', v: null }] }).then(() => { stop = true; });
+  for (let i = 0; Date.now() < end && !stop && !res; i++) { await wait(document.hidden || (back && !i) ? 1000 : 2500); if (stop) break; try { const r = await api({ op: 'who', n }); if (r.err === 'off') { ask.end(null); await box; await kv('login', ''); alertBox('這個帳號被停用了', '請找管理的人，在試算表的「人員」把狀態改回「可使用」。'); return; } if (r.s) res = r; } catch (e) { /* 剛切回來網路還沒好，再試 */ } }
+  if (!res && ((await kv('login')) || {}).n === n) await kv('login', '');
+  if (!res) { if (!stop) { ask.end(null); await box; alertBox('這次登入沒有完成', '超過時間了，請再按一次「用 Google 登入」。'); } return; }
   ask.end(null); await box;
-  sync.sess = { s: res.s, email: res.email }; await kv('sess', sync.sess);
+  sync.sess = { s: res.s, email: res.email }; await kv('sess', sync.sess); await kv('login', '');
   let name = res.name;
   while (!name) { name = await ask({ title: '你的姓名', text: `${res.email}\n\n這個名字會寫在每一筆查驗紀錄上，之後只有管理的人能改。`, input: { value: S.by, hint: '例如：王小明' }, buttons: [{ t: '確定', v: true, k: 'pri' }] }); if (name) try { const r = await api({ op: 'name', name }); name = r.name || name; } catch (e) { name = ''; toast('網路不穩，再按一次'); } }
   S.by = name; await kv('by', name); sync.err = ''; showSync();
@@ -2340,7 +2343,7 @@ async function tabData(body) {
       el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片全部刪掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'clean', 'over', 'preset', 'packV', 'cloudAt'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
 }
 async function wipe(stores) { await tx(stores, 'readwrite', (...st) => { st.forEach(s => s.clear()); }); if (stores.includes('records')) { S.records = []; S.photos = []; S.points = []; if (V.dc && S.cur) rebuildMembers(); } }
-function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 12:27')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
+function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 12:47')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
 const theme = () => { document.documentElement.classList.toggle('light', S.light); V.snapCam = null; redraw(true); };
 
 /* ───────── 清單、圖層 ───────── */
@@ -2584,6 +2587,7 @@ $('#bar').onclick = async e => {
     sync.cfg = await kv('syncCfg') || null; sync.sess = await kv('sess') || null; await firstOutbox(); showSync(); setInterval(() => { if (!document.hidden) soon(0); }, 60000); addEventListener('online', () => soon(0)); document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(0); });
     await startOnline();
     await loadSync(); soon(0);
+    const p = await kv('login'); if (p && !sync.sess && sync.cfg) { if (Date.now() - p.at < 540000) login(null, p); else await kv('login', ''); }
   } catch (e) { console.error(e); alertBox('這個瀏覽器不能存資料', '請改用 Chrome、Edge 或 Safari 的一般視窗（不要用無痕模式）。\n\n（' + (e && e.message) + '）'); }
 })();
 })();
