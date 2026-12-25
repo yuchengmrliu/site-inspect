@@ -2001,6 +2001,7 @@ async function syncNow() {
     else if (sync.err !== '沒有網路') console.warn(e);
   }
   sync.busy = false; sync.left = (await all('outbox')).length; showSync();
+  if (sync.err === 'login' && !sync.sess && V.mode === 'plan' && ['#panel', '#sheet', '#ask'].every(q => $(q).hidden)) autoLogin();
   if (sync.again) { sync.again = false; soon(300); }
 }
 async function absorb(ev) {                                   // 套用雲端來的事件；自己送出去的會認得，不會重複
@@ -2412,10 +2413,10 @@ async function tabData(body) {
     el('div', { class: 'card' }, el('h3', null, '畫面'), el('div', { class: 'seg' }, [[false, '深色底'], [true, '白底（大太陽下）']].map(([k, v]) => el('button', { class: S.light === k ? 'on' : '', onclick: () => { S.light = k; kv('light', k); theme(); settings('data'); } }, v)))),
     el('div', { class: 'card' }, el('h3', null, '清空'), el('p', null, '換新案子時用。請先匯出備份。'), el('div', { class: 'row' },
       el('button', { onclick: async () => { if (await sure('清空所有查驗紀錄和照片？', `會刪掉這支手機上的 ${S.records.length} 筆紀錄、${S.photos.length} 張照片。圖和設定會留著。\n\n${sync.cfg ? `試算表上的不會刪，之後會再同步回來。${sync.left ? `\n\n但還有 ${sync.left} 筆沒上傳，刪掉就救不回來了。` : ''}` : '刪掉就救不回來了。'}`, '全部刪掉')) { await wipe(['records', 'photos', 'photoData', 'points', 'outbox']); await kv('cloudAt', 0); settings('data'); soon(); } } }, '清空紀錄'),
-      el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片全部刪掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'clean', 'over', 'preset', 'packV', 'cloudAt'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
+      el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片、登入全部清掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'clean', 'over', 'preset', 'packV', 'cloudAt', 'sess', 'by', 'login'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
 }
 async function wipe(stores) { await tx(stores, 'readwrite', (...st) => { st.forEach(s => s.clear()); }); if (stores.includes('records')) { S.records = []; S.photos = []; S.points = []; if (V.dc && S.cur) rebuildMembers(); } }
-function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 13:23')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
+function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 13:29')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
 const theme = () => { document.documentElement.classList.toggle('light', S.light); V.snapCam = null; redraw(true); };
 
 /* ───────── 清單、圖層 ───────── */
