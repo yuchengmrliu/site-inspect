@@ -33,7 +33,7 @@ textarea{resize:vertical;min-height:64px}
 #app{position:fixed;inset:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #top{display:flex;gap:8px;align-items:center;padding:8px;background:var(--card);border-bottom:1px solid var(--line)}
 #floor{width:auto;max-width:46%;background:var(--acc);border-color:var(--acc);color:var(--accTx);font-weight:800;font-size:18px}
-#plan{flex:1 1 0;min-width:0}
+#plan{flex:1 1 0;min-width:0;padding:8px 4px 8px 8px}#btnLayers{flex:none;padding:0 9px;white-space:nowrap}
 #prog{flex:none;margin-left:auto;padding:0 8px;font-size:14px;line-height:1.35;white-space:nowrap;font-variant-numeric:tabular-nums}
 #prog>*{display:block}#prog i{font-style:normal;font-size:12px;color:var(--mut)}
 #prog b{font-size:13px;color:var(--no)}:root:not(.light) #prog b,:root:not(.light) .fl em,:root:not(.light) button.red{color:#ff7a80}
@@ -157,6 +157,12 @@ td.y{color:var(--ok);font-weight:700}td.q{color:var(--acc);font-weight:700}td.x{
 .bar2{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--card2)}
 .fl>b{flex:0 0 46px;font-size:18px}.fl .num{flex:none;min-width:62px;text-align:right;font-variant-numeric:tabular-nums}.fl em{display:block;font-style:normal;font-size:14px;font-weight:700;color:var(--no)}.fl em.okk,:root:not(.light) .fl em.okk{color:var(--ok)}
 .fl.cur{border-color:var(--acc);border-width:2px}.fl small{margin-top:4px}.card .bar2{margin:8px 0}button.red{color:var(--no)}.tabs button{padding:0 9px}
+.checks{margin-top:12px;padding-top:8px;border-top:1px solid var(--line)}.ckh{display:flex;align-items:center;justify-content:space-between}.ckh b{font-size:17px}
+.ckn{margin:8px 0;font-size:14px;color:var(--mut)}
+.ck{display:flex;gap:10px;align-items:flex-start;width:100%;margin-bottom:6px;padding:9px 12px;text-align:left;background:var(--bg);line-height:1.45}
+.ck i{flex:none;display:grid;place-items:center;width:24px;height:24px;border:2px solid var(--line);border-radius:7px;font:800 15px/1 system-ui}.ck span{flex:1;min-width:0}
+.ck small{display:block;color:var(--mut);font-size:13px}.ck small b{margin-right:6px;padding:0 5px;border-radius:4px;background:var(--acc);color:var(--accTx);font-size:12px}
+.ck.on{border-color:var(--no);background:color-mix(in srgb,var(--no) 16%,var(--bg))}.ck.on i{background:var(--no);border-color:var(--no);color:#fff}
 </style>
 </head>
 <body>
@@ -1182,6 +1188,11 @@ function matchDetail(index, cat, label, floor) {
 /* ───────── 查驗紀錄 ───────── */
 // 紀錄跟著「棟＋樓層＋編號＋位置」走，不綁圖檔，換新版圖後還對得上
 function sameSpot(a, b) { return a.bldg === b.bldg && a.floor === b.floor && a.cat === b.cat && a.label === b.label && Math.hypot(a.x - b.x, a.y - b.y) <= Math.max(a.tol || 0, b.tol || 0); }
+/* 檢查重點：挑出這個構件用得到的。only＝編號要符合，f＝[最低, 最高] 樓層（floorOrd 的值） */
+function checksFor(checks, m) {
+  const hit = q => !q.only || new RegExp(q.only).test(m.label), o = floorOrd(m.floor);
+  return ((checks && checks.cats && checks.cats[m.cat]) || []).filter(hit).map(s => ({ name: s.name, items: s.items.filter(i => hit(i) && (!i.f || (o >= i.f[0] && o <= i.f[1]))).map(i => ({ t: i.t, bad: i.bad, src: i.src || '', trade: i.trade || s.trade })) })).filter(s => s.items.length);
+}
 /* 各樓層進度。roster：每張圖認得的構件 {bldg, floors, cat, label, x, y, tol, kind}；groups：groupRecords 的結果，座標要在同一套。
    同一層的柱，結構圖和平面圖可能都有畫，只算一種圖，才不會多算。圖上對不到的紀錄也算進去，數字才會和缺失清單一樣 */
 function tally(roster, groups) {
@@ -1408,7 +1419,7 @@ function sheetsOf(doc, fileName) {
 }
 
 const load = buf => flatten(parseDxf(decode(buf)));
-return { guessKind, norm, parseFloors, floorCell, floorOrd, parseBldg, parseRev, compileCats, parseLabel, parseLabelList, parseTitle, load, extents, subDoc, findFrames, guessDrawing, guessLayers, recognize, center, pick, lineDist, detailIndex, matchDetail, sameSpot, tradeOf, groupRecords, tally, xlsx, bboxOf, UNITS, mul, mPt, mInv, mScale, autoAlign, wallsOf, roomAt, twoPoint, compareCols, colBoxes, splitInner, zoneAt, tagParking, PARKNO, INNER, packDoc, unpackDoc, joinPack, splitPack, sheetsOf, hash };
+return { guessKind, norm, parseFloors, floorCell, floorOrd, parseBldg, parseRev, compileCats, parseLabel, parseLabelList, parseTitle, load, extents, subDoc, findFrames, guessDrawing, guessLayers, recognize, center, pick, lineDist, detailIndex, matchDetail, sameSpot, tradeOf, groupRecords, tally, checksFor, xlsx, bboxOf, UNITS, mul, mPt, mInv, mScale, autoAlign, wallsOf, roomAt, twoPoint, compareCols, colBoxes, splitInner, zoneAt, tagParking, PARKNO, INNER, packDoc, unpackDoc, joinPack, splitPack, sheetsOf, hash };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 </script>
@@ -1456,7 +1467,7 @@ const CATS0 = () => [
   { id: 'col', name: '柱', mode: 'outline', prefixes: ['C'], layers: [] },
   { id: 'beam', name: '梁', mode: 'parallel', prefixes: ['G', 'FG', 'Fb', 'B', 'b'], layers: [] },
   { id: 'door', name: '門窗', mode: 'group', prefixes: ['D', 'W'], layers: [] }];
-const S = { drawings: [], cats: CATS0(), records: [], photos: [], links: [], points: [], by: '', cur: null, sel: null, hidden: {}, over: {}, clean: false, light: false, preset: null };
+const S = { drawings: [], cats: CATS0(), records: [], photos: [], links: [], points: [], by: '', cur: null, sel: null, hidden: {}, over: {}, stage: {}, checks: null, clean: false, light: false, preset: null };
 const docs = new Map(), recogs = new Map(), idxs = new Map();
 const KINDS = { struct: '結構圖（樓板和它下面的梁）', arch: '平面圖（當層）', mep: '水電消防圖（當層）' }, kindOf = d => d.kind || Core.guessKind(d.name);
 const catName = id => id === 'point' ? '自訂點' : id === 'cab' ? '廚具浴櫃' : (S.cats.find(c => c.id === id) || {}).name || id;
@@ -1758,7 +1769,8 @@ function floorList() {
 }
 function refreshTop() {
   const fs = floorList(), f = $('#floor'), c = S.cur;
-  f.replaceChildren(...fs.map(x => el('option', { value: fkey(x.bldg, x.floor), selected: c && x.bldg === c.bldg && x.floor === c.floor }, (x.bldg ? x.bldg + ' ' : '') + x.floor + roof(x.floor))));
+  f.replaceChildren(...fs.map(x => el('option', { value: fkey(x.bldg, x.floor), selected: c && x.bldg === c.bldg && x.floor === c.floor }, (x.bldg ? x.bldg + ' ' : '') + (roof(x.floor).trim() || x.floor))));
+  const now = f.selectedOptions[0]; if (now) f.style.width = `calc(${[...now.text].reduce((w, t) => w + (t.charCodeAt(0) > 255 ? 1 : .64), 0)}em + 46px)`;   // 照現在選的字寬，不然最長的「屋頂層」會把平面圖名稱擠掉
   const ps = c ? plans().filter(d => d.bldg === c.bldg && floorsOf(d).includes(c.floor)).sort(mainFirst(c.floor)) : [], p = $('#plan');
   const opts = ps.flatMap(d => d.show ? [d, { ...d, id: d.id + SHOW, name: d.show }] : [d]);   // 同一張平面圖，疊上實品屋的家具
   p.hidden = opts.length < 2; p.replaceChildren(...opts.map(d => el('option', { value: d.id, selected: c && d.id === c.planId + (d.show && showOn(drawing(c.planId)) ? SHOW : '') }, d.name + (d.floors.includes(c.floor) ? '' : `（${(d.zones || []).filter(z => z.floors.includes(c.floor)).map(z => z.name).join('、')}）`))));
@@ -1931,7 +1943,7 @@ async function select(m, quiet) {
     st === 'fail' && m.group.note ? el('p', { class: 'who why' }, m.group.trade && el('span', { class: 'tag' }, m.group.trade), bare(m.group)) : '',
     el('div', { class: 'scroll' }, last && st && last.fileId && last.fileId !== d.fileId ? el('div', { class: 'note' }, `這筆是用舊版圖（${last.rev}）查的，圖已經換成 ${revText(d)}，建議再看一次。`) : '',
     m.guess ? el('p', { class: 'warn' }, '圖上沒標梁尺寸，範圍是猜的「?」') : '',
-    slot,
+    slot, showChecks(m),
     el('div', { class: 'row' }, by), el('div', { class: 'row' }, note),
     el('div', { class: 'row' }, el('button', { id: 'shoot', onclick: () => $('#pickPhoto').click() }, '📷 拍照／選照片'), st ? el('button', { onclick: () => save('cancel') }, '取消查驗') : ''),
     ph, history(m),
@@ -2042,11 +2054,31 @@ const TRADES = {
   清潔: ['髒污', '殘膠', '垃圾未清'],
   其他: ['破損', '未完成', '與圖面不符'],
 };
+/* 檢查重點：每類構件要看什麼。內容另外放在加密的 checks.bin（有這個案子圖上的規定，不能寫在公開的程式裡）。
+   哪一項不對就點它，按「未通過」時會自動帶出工種和原因 */
+const wrong = { key: '', list: [] };
+function showChecks(m) {
+  const all = Core.checksFor(S.checks, m); if (wrong.key !== m.key) { wrong.key = m.key; wrong.list = []; }
+  if (!all.length) return '';
+  const box = el('div', { class: 'checks' });
+  const draw = () => {
+    const cur = all.find(s => s.name === S.stage[m.cat]) || all[0], off = !!S.stage.off, keep = () => { kv('stage', S.stage).catch(() => {}); draw(); };
+    box.replaceChildren(el('div', { class: 'ckh' }, el('b', null, '檢查重點'), el('button', { class: 'txt', 'aria-expanded': String(!off), onclick: () => { S.stage.off = !off; keep(); } }, off ? '打開' : '收起')));
+    if (off) return;
+    if (all.length > 1) box.append(el('div', { class: 'chips' }, all.map(s => { const n = s.items.filter(i => wrong.list.some(w => w.t === i.t)).length; return el('button', { type: 'button', class: s === cur ? 'on' : '', 'aria-pressed': String(s === cur), onclick: () => { S.stage[m.cat] = s.name; keep(); } }, s.name + (n ? ` ✗${n}` : '')); })));
+    box.append(el('p', { class: 'ckn' }, wrong.list.length ? `點了 ${wrong.list.length} 項不對，按下面的「未通過」就會帶進去` : '哪一項不對就點它，再按「未通過」'), ...cur.items.map(i => {
+      const on = wrong.list.some(w => w.t === i.t);
+      return el('button', { type: 'button', class: 'ck' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { wrong.list = on ? wrong.list.filter(w => w.t !== i.t) : [...wrong.list, i]; draw(); } }, el('i', null, on ? '✗' : ''), el('span', null, i.t, i.src && el('small', null, el('b', null, '圖'), i.src)));
+    }), S.checks.note ? el('p', { class: 'ckn' }, S.checks.note) : '');
+  };
+  draw(); return box;
+}
 const bare = q => (q.trade ? q.note.split(`【${q.trade}】`).join('') : q.note).trim();   // 工種另外顯示時，備註就不重複寫
 async function askFail(m, note) {
   const was = m.status === 'fail' ? m.group : null, first = m.cat === 'door' ? ['門窗', '泥作'] : m.cat === 'cab' ? (/浴/.test(m.label) ? ['浴櫃', '廚具'] : ['廚具', '浴櫃']) : [];
-  let trade = was ? was.trade : '';
-  const last = was ? was.last.note || '' : '', ta = el('textarea', { rows: 2, placeholder: '哪裡不對（可不填）', 'aria-label': '哪裡不對', value: note || (was && was.trade ? last.replace(`【${was.trade}】`, '') : last) });
+  const picks = wrong.key === m.key ? wrong.list : [], said = [note, ...picks.map(i => i.bad)].filter(Boolean).join('、');
+  let trade = picks.length ? picks[0].trade : was ? was.trade : '';
+  const last = was ? was.last.note || '' : '', ta = el('textarea', { rows: 2, placeholder: '哪裡不對（可不填）', 'aria-label': '哪裡不對', value: said || (was && was.trade ? last.replace(`【${was.trade}】`, '') : last) });
   const A = el('div', { class: 'chips' }), B = el('div', { class: 'chips' }), lb = el('label', { class: 'f' }, '常見缺失，可以點好幾個'), parts = () => ta.value.split(/[、\n]/).map(x => x.trim()).filter(Boolean);
   const chip = (t, on, f) => el('button', { type: 'button', class: on ? 'on' : '', 'aria-pressed': String(on), onclick: f }, t);
   const draw = () => {
@@ -2063,10 +2095,11 @@ async function save(action) {
   const m = S.sel, by = $('#by').value.trim(), d = drawing(m.planId); let note = $('#note').value.trim();
   if (!by) { $('#by').scrollIntoView({ block: 'center' }); $('#by').focus(); toast('先填查驗人員姓名'); return; }
   if (action === 'fail') { note = await askFail(m, note); if (note == null) return; }
+  if (action === 'pass' && wrong.key === m.key && wrong.list.length && !await sure('還是要記通過？', `剛剛點了 ${wrong.list.length} 項不對：\n${wrong.list.map(i => i.bad).join('、')}`, '記通過', 'ok')) return;
   const r = { id: uid(), ts: new Date().toISOString(), bldg: m.bldg, floor: m.floor, cat: m.cat, label: m.label, planId: m.planId, x: m.rx, y: m.ry, tol: m.rtol, near: m.near, action, by, note, rev: revText(d), fileId: d.fileId, plan: d.name };
   const ph = action === 'fail' && !m.status ? photosOf(m).filter(p => p.kind === '一般') : [];   // 先拍照才按未通過：那些照片就是缺失
   try { await tx(['records', 'photos', 'outbox'], 'readwrite', (a, c, b) => { a.put(r); b.put(evt('rec', named(r), r.id)); ph.forEach(p => { c.put({ ...p, kind: '缺失' }); b.put(evt('pe', { id: p.id, kind: '缺失', note: p.note })); }); }); } catch (e) { saveFail(e); return; }
-  ph.forEach(p => { p.kind = '缺失'; });
+  ph.forEach(p => { p.kind = '缺失'; }); wrong.list = [];
   soon();
   S.records.push(r); if (by !== S.by) { S.by = by; kv('by', by); }
   rebuildMembers();
@@ -2434,6 +2467,11 @@ const linkKey = () => cleanKey((/[#&]k=([A-Za-z0-9-]+)/.exec(location.hash) || [
 // iPhone 加到主畫面時要記住「含鑰匙的網址」，有 manifest 反而會被換成沒鑰匙的首頁，所以只給其他裝置用
 if (!iOS && /^http/.test(location.protocol)) document.head.append(el('link', { rel: 'manifest', href: 'manifest.webmanifest' }));
 let online = null, checking = true;                                            // {v, file, size}：網址上目前那份圖包
+async function loadChecks() {                                 // 檢查重點換了就自動抓，檔案很小，不用問，也不用重抓圖
+  const c = online && online.checks, key = linkKey() || await kv('packKey');
+  if (!c || !key || (S.checks && await kv('checksV') === c.v)) return;
+  try { const r = await fetch(c.file + '?v=' + c.v); if (!r.ok) throw new Error('網站回應 ' + r.status); S.checks = JSON.parse(new TextDecoder().decode(await unlock(new Uint8Array(await r.arrayBuffer()), key))); await kv('checks', S.checks); await kv('checksV', c.v); } catch (e) { console.warn('檢查重點讀不到', e); }
+}
 async function checkOnline() {
   if (!/^http/.test(location.protocol)) return;
   try { const r = await fetch('pack.json', { cache: 'no-store' }); online = r.ok ? await r.json() : null; } catch (e) { online = null; }   // 沒網路就用手機裡的
@@ -2455,14 +2493,14 @@ async function loadOnline(key) {
   } catch (e) { console.warn(e); await busy(); await alertBox('圖面沒有下載完', '請確認網路後再開一次。\n\n（' + e.message + '）'); refreshTop(); return; }
   try { $('#busy span').textContent = '解開圖面中…'; u8 = await unlock(u8, key); }
   catch (e) { await busy(); await alertBox('鑰匙不對', '這個連結打不開目前的圖面，請用最新的連結，或重新輸入鑰匙。'); await kv('packKey', ''); refreshTop(); return; }
-  if (await openPack(u8)) { await kv('packKey', key); if (!sync.cfg) await loadSync(); showSync(); await kv('packV', info.v); if (!iOS && location.hash) window.history.replaceState(null, '', location.pathname); }
+  if (await openPack(u8)) { await kv('packKey', key); if (!sync.cfg) await loadSync(); if (!S.checks) await loadChecks(); showSync(); await kv('packV', info.v); if (!iOS && location.hash) window.history.replaceState(null, '', location.pathname); }
 }
 async function askKey() { const k = cleanKey(await ask({ title: '輸入圖面鑰匙', text: '就是專用連結最後面 k= 後面那一串。', input: { hint: 'XXXX-XXXX-XXXX' }, buttons: [{ t: '載入圖面', v: true, k: 'pri' }, { t: '取消', v: null }] })); if (k) await loadOnline(k); }
 async function startOnline() {                                // 開啟時：有鑰匙就直接載入，不多問；之後有新圖才問
   await checkOnline();
   checking = false; refreshTop();
   if (!online) return;
-  await loadSync();
+  await loadSync(); await loadChecks();
   const key = linkKey() || await kv('packKey'), have = await kv('packV');
   const lack = async () => { for (const id of new Set(S.drawings.flatMap(d => (d.cabs || []).flatMap(c => c.pics.map(p => p[0]))))) if (!await get('files', id)) return true; return false; };   // 舊版程式抓的新圖包會少圖片，再抓一次
   if (!key || (have === online.v && !await lack())) return;
@@ -2650,7 +2688,7 @@ async function tabData(body) {
       el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片、登入全部清掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'clean', 'over', 'preset', 'packV', 'cloudAt', 'sess', 'by', 'login'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
 }
 async function wipe(stores) { await tx(stores, 'readwrite', (...st) => { st.forEach(s => s.clear()); }); if (stores.includes('records')) { S.records = []; S.photos = []; S.points = []; if (V.dc && S.cur) rebuildMembers(); } }
-function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/26 09:34')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
+function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/26 09:54')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
 const theme = () => { document.documentElement.classList.toggle('light', S.light); V.snapCam = null; redraw(true); };
 
 /* ───────── 清單、圖層 ───────── */
@@ -3000,7 +3038,7 @@ $('#bar').onclick = async e => {
     DB = await openDb();
     for (const k of ['drawings', 'records', 'photos', 'links', 'points']) S[k] = await all(k);
     S.cats = await kv('cats') || CATS0(); S.by = await kv('by') || ''; S.hidden = await kv('hidden') || {}; S.over = await kv('over') || {}; if (!await kv('over1')) { S.over = {}; await kv('over', {}); await kv('over1', 1); }   // 早期版本預設就開套圖，太亂，改回只看一張
-     S.clean = !!await kv('clean'); S.light = !!await kv('light'); S.preset = await kv('preset') || null;
+     S.clean = !!await kv('clean'); S.light = !!await kv('light'); S.preset = await kv('preset') || null; S.checks = await kv('checks') || null; S.stage = await kv('stage') || {};
     theme(); refreshTop(); progress();
     const g = await takeGrant();
     sync.cfg = await kv('syncCfg') || null; sync.sess = await kv('sess') || null; showSync();
