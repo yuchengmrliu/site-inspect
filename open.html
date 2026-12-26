@@ -2045,7 +2045,7 @@ const TRADES = {
   水電: ['位置不符', '高度不符', '漏水', '管線未固定', '出線盒歪斜', '套管未留'],
   消防: ['位置不符', '管線未固定', '防火填塞未做', '灑水頭被擋'],
   空調: ['位置不符', '排水不良', '套管未留', '保溫破損'],
-  門窗: ['尺寸不符', '位置不符', '開向錯誤', '歪斜', '刮傷', '開關不順', '塞水路不良', '五金缺件'],
+  門窗: ['尺寸不符', '位置不符', '開向錯誤', '歪斜', '刮傷', '開關不順', '崁縫不良', '五金缺件'],
   木作: ['尺寸不符', '位置不符', '縫隙過大', '刮傷', '固定不牢'],
   廚具: ['尺寸不符', '位置不符', '門片歪斜', '縫隙過大', '刮傷', '五金缺件', '矽利康不良'],
   浴櫃: ['尺寸不符', '位置不符', '門片歪斜', '縫隙過大', '刮傷', '五金缺件', '矽利康不良'],
@@ -2688,7 +2688,7 @@ async function tabData(body) {
       el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片、登入全部清掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'clean', 'over', 'preset', 'packV', 'cloudAt', 'sess', 'by', 'login'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
 }
 async function wipe(stores) { await tx(stores, 'readwrite', (...st) => { st.forEach(s => s.clear()); }); if (stores.includes('records')) { S.records = []; S.photos = []; S.points = []; if (V.dc && S.cur) rebuildMembers(); } }
-function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/26 09:54')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
+function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/26 11:31')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
 const theme = () => { document.documentElement.classList.toggle('light', S.light); V.snapCam = null; redraw(true); };
 
 /* ───────── 清單、圖層 ───────── */
