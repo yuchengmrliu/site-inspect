@@ -148,6 +148,11 @@ td.y{color:var(--ok);font-weight:700}td.q{color:var(--acc);font-weight:700}td.x{
   #banner{right:auto;max-width:620px}
   .dt canvas{height:300px}
 }
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.chips button{min-height:42px;padding:0 13px;border-radius:21px}.chips button.on{background:var(--acc);border-color:var(--acc);color:var(--accTx);font-weight:700}
+.chips.pick{margin:0 0 10px}.send{width:100%;margin-bottom:12px}
+.why .tag{margin-right:8px;color:var(--tx)}p.why{color:var(--tx)}.item small.why{color:var(--tx)}
+.pages{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:12px}.pages img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px}
+#ask:has(.chips) .btns{position:sticky;bottom:-18px;grid-template-columns:2fr 1fr;margin:14px -18px -18px;padding:12px 18px 18px;background:var(--card);border-top:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -1172,6 +1177,8 @@ function matchDetail(index, cat, label, floor) {
 /* ───────── 查驗紀錄 ───────── */
 // 紀錄跟著「棟＋樓層＋編號＋位置」走，不綁圖檔，換新版圖後還對得上
 function sameSpot(a, b) { return a.bldg === b.bldg && a.floor === b.floor && a.cat === b.cat && a.label === b.label && Math.hypot(a.x - b.x, a.y - b.y) <= Math.max(a.tol || 0, b.tol || 0); }
+// 哪個工種要改，寫在備註最前面【水電】：試算表、Excel、還沒更新的手機都直接看得到
+const tradeOf = s => (/^【([^】]{1,12})】/.exec(s || '') || [])[1] || '';
 function groupRecords(records) {
   const groups = [];
   const key = new Map();
@@ -1184,6 +1191,7 @@ function groupRecords(records) {
     if (r.near) g.near = r.near;
   }
   for (const g of groups) { g.last = g.items[g.items.length - 1]; g.status = g.last.action === 'cancel' ? '' : g.last.action; g.hadFail = g.items.some(i => i.action === 'fail');
+    g.trade = g.items.filter(i => i.action === 'fail').map(i => tradeOf(i.note)).filter(Boolean).pop() || '';
     const why = g.items.filter(i => i.action === 'fail' && i.note).pop();
     g.note = g.last.note && g.last !== why && why ? `${g.last.note}（原缺失：${why.note}）` : g.last.note || (why ? '原缺失：' + why.note : '');
   }
@@ -1374,7 +1382,7 @@ function sheetsOf(doc, fileName) {
 }
 
 const load = buf => flatten(parseDxf(decode(buf)));
-return { guessKind, norm, parseFloors, floorCell, floorOrd, parseBldg, parseRev, compileCats, parseLabel, parseLabelList, parseTitle, load, extents, subDoc, findFrames, guessDrawing, guessLayers, recognize, center, pick, lineDist, detailIndex, matchDetail, sameSpot, groupRecords, xlsx, bboxOf, UNITS, mul, mPt, mInv, mScale, autoAlign, wallsOf, roomAt, twoPoint, compareCols, colBoxes, splitInner, zoneAt, tagParking, PARKNO, INNER, packDoc, unpackDoc, joinPack, splitPack, sheetsOf, hash };
+return { guessKind, norm, parseFloors, floorCell, floorOrd, parseBldg, parseRev, compileCats, parseLabel, parseLabelList, parseTitle, load, extents, subDoc, findFrames, guessDrawing, guessLayers, recognize, center, pick, lineDist, detailIndex, matchDetail, sameSpot, tradeOf, groupRecords, xlsx, bboxOf, UNITS, mul, mPt, mInv, mScale, autoAlign, wallsOf, roomAt, twoPoint, compareCols, colBoxes, splitInner, zoneAt, tagParking, PARKNO, INNER, packDoc, unpackDoc, joinPack, splitPack, sheetsOf, hash };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 </script>
@@ -1891,6 +1899,7 @@ async function select(m, quiet) {
     el('div', { class: 'ph' }, el('div', null, el('h2', null, m.label), el('small', null, [m.bldg, m.floor + (m.role ? ' ' + m.role : ''), m.zone && m.zone.name, catName(m.cat), m.near && m.near !== m.label && '近 ' + m.near].filter(Boolean).join('・'))),
       el('span', { class: 'tag ' + (st || '') }, st === 'pass' ? (m.group.hadFail ? '複查通過' : '通過') : st === 'fail' ? '未通過' : '未查驗'), el('button', { 'aria-label': '關閉', onclick: closePanel }, '✕')),
     st ? el('p', { class: 'who' }, el('b', null, last.by), `　${when(last.ts)} 查驗${m.group.items.length > 1 ? `（共 ${m.group.items.length} 次紀錄，往下滑看全部）` : ''}`) : '',
+    st === 'fail' && m.group.note ? el('p', { class: 'who why' }, m.group.trade && el('span', { class: 'tag' }, m.group.trade), bare(m.group)) : '',
     el('div', { class: 'scroll' }, last && st && last.fileId && last.fileId !== d.fileId ? el('div', { class: 'note' }, `這筆是用舊版圖（${last.rev}）查的，圖已經換成 ${revText(d)}，建議再看一次。`) : '',
     m.guess ? el('p', { class: 'warn' }, '圖上沒標梁尺寸，範圍是猜的「?」') : '',
     slot,
@@ -1984,10 +1993,47 @@ async function framed() {
 
 /* ───────── 查驗、照片 ───────── */
 const ACT = { pass: '通過', fail: '未通過', cancel: '取消查驗' };
+/* 未通過：點哪個工種要改、點常見缺失，不用打字。都可以不選 */
+const TRADES = {
+  鋼筋: ['支數不足', '間距過大', '保護層不足', '搭接長度不足', '彎鉤不符', '綁紮鬆動'],
+  模板: ['尺寸不符', '垂直度偏差', '支撐不足', '接縫漏漿', '雜物未清'],
+  混凝土: ['蜂窩', '露筋', '裂縫', '冷縫', '表面不平'],
+  泥作: ['空心', '不平整', '裂縫', '洩水坡度不足', '磁磚破損', '填縫不良'],
+  防水: ['滲水', '厚度不足', '收邊不良', '起泡剝落', '試水未過'],
+  輕隔間: ['位置不符', '垂直度偏差', '板材破損', '接縫開裂', '開孔未補'],
+  水電: ['位置不符', '高度不符', '漏水', '管線未固定', '出線盒歪斜', '套管未留'],
+  消防: ['位置不符', '管線未固定', '防火填塞未做', '灑水頭被擋'],
+  空調: ['位置不符', '排水不良', '套管未留', '保溫破損'],
+  門窗: ['尺寸不符', '位置不符', '開向錯誤', '歪斜', '刮傷', '開關不順', '塞水路不良', '五金缺件'],
+  木作: ['尺寸不符', '位置不符', '縫隙過大', '刮傷', '固定不牢'],
+  廚具: ['尺寸不符', '位置不符', '門片歪斜', '縫隙過大', '刮傷', '五金缺件', '矽利康不良'],
+  浴櫃: ['尺寸不符', '位置不符', '門片歪斜', '縫隙過大', '刮傷', '五金缺件', '矽利康不良'],
+  油漆: ['色差', '流掛', '龜裂', '補土不平', '漏刷', '沾污'],
+  鐵件: ['尺寸不符', '焊接不良', '固定不牢', '生鏽'],
+  清潔: ['髒污', '殘膠', '垃圾未清'],
+  其他: ['破損', '未完成', '與圖面不符'],
+};
+const bare = q => (q.trade ? q.note.split(`【${q.trade}】`).join('') : q.note).trim();   // 工種另外顯示時，備註就不重複寫
+async function askFail(m, note) {
+  const was = m.status === 'fail' ? m.group : null, first = m.cat === 'door' ? ['門窗', '泥作'] : m.cat === 'cab' ? (/浴/.test(m.label) ? ['浴櫃', '廚具'] : ['廚具', '浴櫃']) : [];
+  let trade = was ? was.trade : '';
+  const last = was ? was.last.note || '' : '', ta = el('textarea', { rows: 2, placeholder: '哪裡不對（可不填）', 'aria-label': '哪裡不對', value: note || (was && was.trade ? last.replace(`【${was.trade}】`, '') : last) });
+  const A = el('div', { class: 'chips' }), B = el('div', { class: 'chips' }), lb = el('label', { class: 'f' }, '常見缺失，可以點好幾個'), parts = () => ta.value.split(/[、\n]/).map(x => x.trim()).filter(Boolean);
+  const chip = (t, on, f) => el('button', { type: 'button', class: on ? 'on' : '', 'aria-pressed': String(on), onclick: f }, t);
+  const draw = () => {
+    A.replaceChildren(...[...new Set([...first, ...(trade ? [trade] : []), ...Object.keys(TRADES)])].map(t => chip(t, t === trade, () => { trade = t === trade ? '' : t; draw(); })));
+    const p = parts(); lb.hidden = !TRADES[trade];
+    B.replaceChildren(...(TRADES[trade] || []).map(w => chip(w, p.includes(w), () => { const q = parts(); ta.value = (q.includes(w) ? q.filter(x => x !== w) : [...q, w]).join('、'); draw(); })));
+  };
+  ta.oninput = draw; draw();
+  const yes = await ask({ title: `${m.floor} ${m.label} 未通過`, body: el('div', null, el('label', { class: 'f' }, '哪個工種要改？'), A, lb, B, el('label', { class: 'f' }, '備註', ta)), buttons: [{ t: '記未通過', v: true, k: 'no big' }, { t: '取消', v: false }] });
+  return yes ? (trade ? `【${trade}】` : '') + ta.value.trim() : null;
+}
 async function save(action) {
   if (!S.sel) return;
-  const m = S.sel, by = $('#by').value.trim(), note = $('#note').value.trim(), d = drawing(m.planId);
+  const m = S.sel, by = $('#by').value.trim(), d = drawing(m.planId); let note = $('#note').value.trim();
   if (!by) { $('#by').scrollIntoView({ block: 'center' }); $('#by').focus(); toast('先填查驗人員姓名'); return; }
+  if (action === 'fail') { note = await askFail(m, note); if (note == null) return; }
   const r = { id: uid(), ts: new Date().toISOString(), bldg: m.bldg, floor: m.floor, cat: m.cat, label: m.label, planId: m.planId, x: m.rx, y: m.ry, tol: m.rtol, near: m.near, action, by, note, rev: revText(d), fileId: d.fileId, plan: d.name };
   const ph = action === 'fail' && !m.status ? photosOf(m).filter(p => p.kind === '一般') : [];   // 先拍照才按未通過：那些照片就是缺失
   try { await tx(['records', 'photos', 'outbox'], 'readwrite', (a, c, b) => { a.put(r); b.put(evt('rec', named(r), r.id)); ph.forEach(p => { c.put({ ...p, kind: '缺失' }); b.put(evt('pe', { id: p.id, kind: '缺失', note: p.note })); }); }); } catch (e) { saveFail(e); return; }
@@ -2575,18 +2621,23 @@ async function tabData(body) {
       el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片、登入全部清掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'clean', 'over', 'preset', 'packV', 'cloudAt', 'sess', 'by', 'login'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
 }
 async function wipe(stores) { await tx(stores, 'readwrite', (...st) => { st.forEach(s => s.clear()); }); if (stores.includes('records')) { S.records = []; S.photos = []; S.points = []; if (V.dc && S.cur) rebuildMembers(); } }
-function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/25 16:04')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
+function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/26 08:58')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
 const theme = () => { document.documentElement.classList.toggle('light', S.light); V.snapCam = null; redraw(true); };
 
 /* ───────── 清單、圖層 ───────── */
+let onlyTrade = null;                                         // 清單只看哪個工種；null＝全部，''＝沒選工種的
 function listView(kind = 'fail') {
   const all = groupsOf(), K = { fail: ['未通過', q => q.status === 'fail'], fixed: ['複查通過', q => q.status === 'pass' && q.hadFail], all: ['全部已查', q => q.status] };
-  const list = all.filter(K[kind][1]), body = el('div', { class: 'body' });
+  const every = all.filter(K[kind][1]), body = el('div', { class: 'body' }), cnt = new Map(); every.forEach(q => cnt.set(q.trade, (cnt.get(q.trade) || 0) + 1));
+  if (kind === 'all' || !cnt.has(onlyTrade)) onlyTrade = null;
+  const list = every.filter(q => onlyTrade == null || q.trade === onlyTrade);
   sheet('缺失清單', closeSheet, el('div', { class: 'tabs' }, Object.entries(K).map(([k, [t, f]]) => el('button', { class: k === kind ? 'on' : '', onclick: () => listView(k) }, `${t}（${all.filter(f).length}）`))), body);
   if (!list.length) body.append(el('div', { class: 'none' }, kind === 'fail' ? '目前沒有未通過的項目' : '還沒有紀錄'));
+  if (kind !== 'all' && [...cnt.keys()].some(Boolean)) body.append(el('div', { class: 'chips pick' }, [[null, '全部', every.length], ...[...cnt].filter(c => c[0]).sort((a, b) => b[1] - a[1]).map(([t, n]) => [t, t, n]), ...(cnt.has('') ? [['', '沒選工種', cnt.get('')]] : [])].map(([v, t, n]) => el('button', { class: v === onlyTrade ? 'on' : '', 'aria-pressed': String(v === onlyTrade), onclick: () => { onlyTrade = v; listView(kind); } }, `${t} ${n}`))));
+  const send = kind === 'fail' && list.length ? el('button', { class: 'pri big send', onclick: () => shareView(list.filter((q, i) => !rows.children[i].hidden)) }) : '', say = () => { if (send) { const n = [...rows.children].filter(r => !r.hidden).length; send.textContent = `做成圖片，分享${onlyTrade ? '給' + onlyTrade : ''}（${n} 筆）`; send.disabled = !n; } };
   const rows = el('div'), has = (q, w) => [q.bldg, q.floor, q.label, q.near, catName(q.cat), q.note, ...q.items.map(i => i.by + when(i.ts))].join(' ').toLowerCase().includes(w);
-  if (list.length > 1) body.append(el('input', { type: 'text', placeholder: '找人名、樓層、編號或日期', style: 'margin-bottom:10px', oninput: e => { const w = e.target.value.trim().toLowerCase().split(/\s+/); [...rows.children].forEach((r, i) => { r.hidden = !w.every(x => has(list[i], x)); }); } }));
-  body.append(rows);
+  if (list.length > 1) body.append(el('input', { type: 'text', placeholder: '找人名、樓層、編號或日期', style: 'margin-bottom:10px', oninput: e => { const w = e.target.value.trim().toLowerCase().split(/\s+/); [...rows.children].forEach((r, i) => { r.hidden = !w.every(x => has(list[i], x)); }); say(); } }));
+  body.append(send, rows);
   for (const q of list) {
     const ph = photosOf(q), img = ph.length ? el('img', { alt: '' }) : ''; if (img) photoUrl(ph[0].id).then(u => { img.src = u; });
     rows.append(el('button', { class: 'item', onclick: async () => {
@@ -2596,8 +2647,78 @@ function listView(kind = 'fail') {
       const m = V.members.find(m => m.group && m.group.items.some(i => i.id === q.last.id));
       if (!m) { alertBox('圖上找不到這個位置', '可能換了新版圖，或構件設定改過。'); return; }
       const c = Core.center(m), r = 350 * V.u; fit([c[0] - r, c[1] - r, c[0] + r, c[1] + r]); select(m);
-    } }, img, el('div', null, el('b', null, `${q.bldg} ${q.floor}　${q.label}`), el('small', null, `近 ${q.near || '—'}・查驗：${[...new Set(q.items.map(i => i.by))].join('、')}・${when(q.last.ts)}${ph.length ? '・' + ph.length + ' 張照片' : ''}`), q.note && el('small', null, q.note)), el('span', { class: 'tag ' + q.status }, q.status === 'fail' ? '未通過' : q.hadFail ? '複查通過' : '通過')));
+    } }, img, el('div', null, el('b', null, `${q.bldg} ${q.floor}　${q.label}`), el('small', null, `近 ${q.near || '—'}・查驗：${[...new Set(q.items.map(i => i.by))].join('、')}・${when(q.last.ts)}${ph.length ? '・' + ph.length + ' 張照片' : ''}`), q.note && el('small', { class: 'why' }, q.trade && el('b', null, q.trade + '　'), bare(q))), el('span', { class: 'tag ' + q.status }, q.status === 'fail' ? '未通過' : q.hadFail ? '複查通過' : '通過')));
   }
+  say();
+}
+
+/* ───────── 分享給廠商 ─────────
+   每筆缺失做成一格：位置小圖（紅圈）＋照片＋文字，直接畫在圖片裡，對方不用裝工具、不用登入。
+   只傳圖片、不另外帶文字：有些手機圖和文字一起分享時，LINE 只收得到其中一種。 */
+const PW = 1080, PH = 1640, PM = 30, CH = 480, BATCH = 10;    // 一次最多分享 10 張，是 Chrome 的上限
+const wrapText = (c, s, w) => { const out = []; for (const line of s.split('\n')) { let t = ''; for (const ch of line) { if (t && c.measureText(t + ch).width > w) { out.push(t); t = ''; } t += ch; } out.push(t); } return out; };
+const cardFont = (px, b) => `${b ? 700 : 400} ${px}px system-ui,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif`;
+async function spotMap(q, w, h) {                             // 缺失旁邊約 12 公尺寬的平面圖，白底、只留牆柱門窗
+  const r = S.records.find(x => x.id === q.last.id), d = r && drawing(r.planId); if (!d) return null;
+  const dc = await doc(d), k = Math.max(1, dpr() / 1.3), c = el('canvas', { width: Math.round(w * k), height: Math.round(h * k) }), x = c.getContext('2d', { alpha: false }), was = [S.light, S.clean, document.documentElement.className];
+  S.light = S.clean = true; document.documentElement.classList.add('light');
+  try { const h = hiddenIn(dc, d); paint(x, dc, { x: r.x - dc.ox, y: r.y - dc.oy, s: c.height / ((r.tol || 50) * 20) }, c.width, c.height, l => h(l) && !(q.cat === 'cab' && groupOf(l) === 'fur')); } finally { [S.light, S.clean, document.documentElement.className] = was; }
+  x.setTransform(1, 0, 0, 1, c.width / 2, c.height / 2);
+  for (const [col, lw] of [['#fff', 12], ['#d9262e', 6]]) { x.strokeStyle = col; x.lineWidth = lw * k; x.beginPath(); x.arc(0, 0, 40 * k, 0, 7); x.stroke(); }
+  return c;
+}
+async function vendorPages(list, title) {
+  const c0 = el('canvas').getContext('2d'), inner = PW - PM * 2, pages = [];
+  let page = null;
+  list.forEach((q, i) => {                                    // 先算每筆多高，再決定一張放幾筆
+    c0.font = cardFont(38, true);
+    const own = photosOf(q), bad = own.filter(p => p.kind === '缺失'), ph = bad.length ? bad : own.filter(p => p.kind !== '改善後');
+    const why = wrapText(c0, (!onlyTrade && q.trade ? q.trade + '：' : '') + (bare(q) || '（沒有寫原因）'), inner).slice(0, 5), n = 1 + Math.min(5, ph.length), cols = n === 1 ? 1 : n === 2 || n === 4 ? 2 : 3, rows = Math.ceil(n / cols), h = 66 + why.length * 50 + 44 + rows * (CH + 14) + 34;
+    if (!page || page.h + h > PH) pages.push(page = { h: 110, items: [] });
+    page.items.push({ q, i, why, ph, cols, y: page.h }); page.h += h;
+  });
+  const out = [];
+  for (const [pi, p] of pages.entries()) {
+    const c = el('canvas', { width: PW, height: p.h }), x = c.getContext('2d', { alpha: false });
+    const text = (s, px, py, size, col, b, al = 'left') => { x.font = cardFont(size, b); x.fillStyle = col; x.textAlign = al; x.textBaseline = 'alphabetic'; x.fillText(s, px, py); };
+    x.fillStyle = '#fff'; x.fillRect(0, 0, PW, p.h); x.fillStyle = '#1f2a33'; x.fillRect(0, 0, PW, 84);
+    text(title, PM, 56, 40, '#fff', true); text(`${when(new Date()).slice(0, 10)}　第 ${pi + 1}／${pages.length} 張`, PW - PM, 54, 28, '#cfd8df', false, 'right');
+    for (const { q, i, why, ph, cols, y } of p.items) {
+      await busy(`整理第 ${i + 1}／${list.length} 筆…`);
+      if (y > 110) { x.fillStyle = '#c6ced5'; x.fillRect(PM, y - 18, inner, 2); }
+      let ty = y + 44; const head = `${i + 1}. ${[q.bldg, q.floor].filter(Boolean).join(' ')}　${q.label}`; text(head, PM, ty, 44, '#14191d', true); const hw = x.measureText(head).width;
+      text([catName(q.cat), q.near && q.near !== q.label && '近 ' + q.near].filter(Boolean).join('・'), PM + hw + 24, ty, 30, '#55636e'); ty += 14;
+      for (const l of why) { ty += 50; text(l, PM, ty, 38, '#c92a31', true); }
+      ty += 40; text(`${q.last.by}　${when(q.last.ts)}${ph.length > 5 ? `　（還有 ${ph.length - 5} 張照片沒放）` : ''}`, PM, ty, 26, '#55636e'); ty += 16;
+      const w = (inner - 14 * (cols - 1)) / cols, cells = [() => spotMap(q, w, CH), ...ph.slice(0, 5).map(f => async () => { const b = await photoBuf(f.id); if (!b) return null; return createImageBitmap(new Blob([b], { type: 'image/jpeg' })); })];
+      for (const [n, get1] of cells.entries()) {
+        const cx = PM + n % cols * (w + 14), cy = ty + Math.floor(n / cols) * (CH + 14); let im = null;
+        try { im = await get1(); } catch (e) { console.warn(e); }
+        x.fillStyle = '#eef1f3'; x.fillRect(cx, cy, w, CH);
+        if (im) { const s = Math.min(w / im.width, CH / im.height); x.drawImage(im, cx + (w - im.width * s) / 2, cy + (CH - im.height * s) / 2, im.width * s, im.height * s); if (im.close) im.close(); }
+        else text(n ? '照片要有網路才拿得到' : '這張圖已經換掉了', cx + w / 2, cy + CH / 2, 26, '#55636e', false, 'center');
+        x.strokeStyle = '#c6ced5'; x.lineWidth = 2; x.strokeRect(cx, cy, w, CH);
+      }
+    }
+    const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .86)); c.width = c.height = 0;
+    if (!b) throw new Error('圖片轉檔失敗');
+    out.push(new File([b], `${title.replace(/[\s　]+/g, '')}_${stamp()}_${pi + 1}.jpg`, { type: 'image/jpeg' }));
+  }
+  return out;
+}
+async function shareView(list) {
+  const title = `${onlyTrade || ''}缺失　${list.length} 筆`; let files;
+  closeSheet();                                               // 「整理第幾筆」顯示在圖面上，清單要先收起來
+  try { files = await vendorPages(list, title); } catch (e) { console.error(e); await busy(); listView(); alertBox('圖片沒有做成功', e.message); return; }
+  await busy();
+  const urls1 = files.map(f => URL.createObjectURL(f)), touch = matchMedia('(pointer:coarse)').matches, can = touch && navigator.canShare && navigator.canShare({ files: files.slice(0, 1) });
+  const dl = async fs => { for (const f of fs) { const a = el('a', { href: urls1[files.indexOf(f)], download: f.name }); document.body.append(a); a.click(); a.remove(); await wait(250); } toast(`已下載 ${fs.length} 張`); };
+  const go1 = fs => async () => { if (!can) return dl(fs); try { await navigator.share({ files: fs }); } catch (e) { if (e.name !== 'AbortError') dl(fs); } };
+  const sets = can ? Array.from({ length: Math.ceil(files.length / BATCH) }, (_, i) => files.slice(i * BATCH, i * BATCH + BATCH)) : [files];
+  sheet(title, () => { urls1.forEach(u => URL.revokeObjectURL(u)); listView(); }, el('div', { class: 'body' },
+    sets.map((fs, i) => el('button', { class: 'pri big send', onclick: go1(fs) }, can ? sets.length > 1 ? `分享第 ${i * BATCH + 1}～${i * BATCH + fs.length} 張` : `分享 ${fs.length} 張圖片` : `下載 ${fs.length} 張圖片`)),
+    el('p', { class: 'hint' }, can ? '按了會跳出分享選單，選 LINE 再選群組，由你自己送出。先看一下內容對不對。' : '下載後拖進 LINE 的群組就可以。先看一下內容對不對。'),
+    el('div', { class: 'pages' }, urls1.map((u, i) => el('img', { src: u, alt: `第 ${i + 1} 張` })))));
 }
 const saveHidden = () => Promise.all([kv('hidden', S.hidden), kv('clean', S.clean)]).catch(saveFail);
 const layViews = () => [{ d: V.d, dc: V.dc, over: false }, ...(V.mode === 'plan' ? V.over.map(o => ({ d: o.d, dc: o.dc, over: true, L: o.L })) : [])];
@@ -2736,23 +2857,23 @@ async function exportXlsx(only) {
   await busy('製作 Excel 中…');
   try {
     const res = q => q.status === 'fail' ? { v: '未通過', s: 4 } : q.status === 'pass' ? { v: q.hadFail ? '複查通過' : '通過', s: 3 } : { v: '已取消' };
-    const s1 = [['項次', '棟別', '樓層', '類別', '構件編號', '附近柱號', '查驗結果', '查驗人員', '查驗時間', '備註', '缺失照片數', '圖面版次']];
-    const s2 = [['項次', '棟別', '樓層', '構件編號', '附近柱號', '目前結果', '照片類別', '照片說明', '備註', '拍照時間', '照片']], heights = {}, images = [];
+    const s1 = [['項次', '棟別', '樓層', '類別', '構件編號', '附近柱號', '查驗結果', '工種', '查驗人員', '查驗時間', '備註', '缺失照片數', '圖面版次']];
+    const s2 = [['項次', '棟別', '樓層', '構件編號', '附近柱號', '目前結果', '工種', '照片類別', '照片說明', '備註', '拍照時間', '照片']], heights = {}, images = [];
     const s3 = [['項次', '時間', '棟別', '樓層', '類別', '構件編號', '附近柱號', '動作', '人員', '備註', '圖名', '圖面版次']];
-    groups.filter(q => q.status).forEach((q, i) => s1.push([i + 1, q.bldg, q.floor, catName(q.cat), q.label, q.near, res(q), q.last.by, when(q.last.ts), q.note, photosOf(q).filter(p => p.kind === '缺失').length, q.last.rev]));
+    groups.filter(q => q.status).forEach((q, i) => s1.push([i + 1, q.bldg, q.floor, catName(q.cat), q.label, q.near, res(q), q.trade, q.last.by, when(q.last.ts), bare(q), photosOf(q).filter(p => p.kind === '缺失').length, q.last.rev]));
     const used = new Set(), rows = [];
     for (const q of groups) { const ph = photosOf(q).filter(p => !used.has(p.id)); ph.forEach(p => { used.add(p.id); rows.push([q, p]); }); if (!ph.length && q.status === 'fail') rows.push([q, null]); }
     for (const p of photos) if (!used.has(p.id)) rows.push([{ bldg: p.bldg, floor: p.floor, label: p.label, near: p.near, status: '', none: true, last: {} }, p]);
     for (const [q, p] of rows) {
       const r = s2.length;
-      s2.push([r, q.bldg, q.floor, q.label, q.near, q.none ? '未查驗' : res(q), p ? p.kind : '', p ? p.note : '', q.note || '', p ? when(p.ts) : '', p ? '' : '（沒有照片）']);
+      s2.push([r, q.bldg, q.floor, q.label, q.near, q.none ? '未查驗' : res(q), q.trade || '', p ? p.kind : '', p ? p.note : '', q.none ? '' : bare(q), p ? when(p.ts) : '', p ? '' : '（沒有照片）']);
       if (!p) continue;
-      const raw = await photoBuf(p.id); if (!raw) { s2[r][10] = '（照片拿不到，請連上網路再匯出）'; continue; }
+      const raw = await photoBuf(p.id); if (!raw) { s2[r][11] = '（照片拿不到，請連上網路再匯出）'; continue; }
       const m = await shrink(new Blob([raw], { type: 'image/jpeg' }), 1000, .78), k = Math.min(260 / m.w, 200 / m.h);
-      images.push({ row: r, col: 10, w: m.w * k, h: m.h * k, data: new Uint8Array(m.buf) }); heights[r] = Math.max(30, (m.h * k + 10) * .75);
+      images.push({ row: r, col: 11, w: m.w * k, h: m.h * k, data: new Uint8Array(m.buf) }); heights[r] = Math.max(30, (m.h * k + 10) * .75);
     }
     S.records.filter(pickR).slice().sort((a, b) => a.ts < b.ts ? -1 : 1).forEach((r, i) => s3.push([i + 1, when(r.ts), r.bldg, r.floor, catName(r.cat), r.label, r.near, ACT[r.action], r.by, r.note, r.plan, r.rev]));
-    const parts = Core.xlsx([{ name: '查驗總表', widths: [6, 8, 8, 9, 12, 10, 11, 12, 18, 30, 11, 16], rows: s1 }, { name: '缺失照片', widths: [6, 8, 8, 12, 10, 11, 10, 24, 24, 18, 39], rows: s2, heights, images }, { name: '查驗紀錄', widths: [6, 18, 8, 8, 9, 12, 10, 11, 12, 30, 28, 16], rows: s3 }]);
+    const parts = Core.xlsx([{ name: '查驗總表', widths: [6, 8, 8, 9, 12, 10, 11, 9, 12, 18, 30, 11, 16], rows: s1 }, { name: '缺失照片', widths: [6, 8, 8, 12, 10, 11, 9, 10, 24, 24, 18, 39], rows: s2, heights, images }, { name: '查驗紀錄', widths: [6, 18, 8, 8, 9, 12, 10, 11, 12, 30, 28, 16], rows: s3 }]);
     await busy(); await deliver(`查驗總表_${only ? S.cur.bldg + S.cur.floor + '_' : ''}${stamp()}.xlsx`, parts, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   } catch (e) { console.error(e); await busy(); alertBox('Excel 沒有做成功', e.message); }
 }
