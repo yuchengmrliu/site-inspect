@@ -1054,15 +1054,17 @@ function segDist(x, y, a, b) {
 }
 function lineDist(r, x, y) { let d = Infinity; const q = r.pts, n = q.length; for (let i = 0; i < (r.closed ? n : n - 2); i += 2) d = Math.min(d, segDist(x, y, [q[i], q[i + 1]], [q[(i + 2) % n], q[(i + 3) % n]])); return d; }
 function pick(members, x, y, tol) {                           // 回傳所有疊在一起的，給使用者選
-  const inside = [], near = [];
+  const inside = [], near = [], room = [];
   for (const m of members) {
+    if (m.room) { if (inPoly(m.poly, x, y)) room.push(m); continue; }   // 浴室是一整塊：裡面的門窗、浴櫃優先，點到空的地方才是浴室
     const onText = m.tb && x >= m.tb[0] && x <= m.tb[2] && y >= m.tb[1] && y <= m.tb[3];
     const d = m.poly ? (inPoly(m.poly, x, y) ? 0 : Math.min(...m.poly.map((p, i) => segDist(x, y, p, m.poly[(i + 1) % m.poly.length])))) : Math.max(0, Math.hypot(x - m.ring.x, y - m.ring.y) - m.ring.r);
     if (d === 0 || onText) inside.push(m); else if (d <= tol) near.push([d, m]);
   }
   if (inside.length) return inside;
   near.sort((a, b) => a[0] - b[0]);
-  return near.filter(n => n[0] < near[0][0] + tol * .25).map(n => n[1]);
+  if (room.length && !(near.length && near[0][0] < tol * .4)) return room;
+  return [...near.filter(n => n[0] < near[0][0] + tol * .25).map(n => n[1]), ...room];
 }
 
 /* ───────── 配詳圖 ───────── */
@@ -1192,6 +1194,17 @@ function sameSpot(a, b) { return a.bldg === b.bldg && a.floor === b.floor && a.c
 function checksFor(checks, m) {
   const hit = q => !q.only || new RegExp(q.only).test(m.label), o = floorOrd(m.floor);
   return ((checks && checks.cats && checks.cats[m.cat]) || []).filter(hit).map(s => ({ name: s.name, items: s.items.filter(i => hit(i) && (!i.f || (o >= i.f[0] && o <= i.f[1]))).map(i => ({ t: i.t, bad: i.bad, src: i.src || '', trade: i.trade || s.trade })) })).filter(s => s.items.length);
+}
+/* 浴室、廁所：位置（rooms）和檢查重點放在同一個加密檔。一間要查好幾次，所以每個階段各算一個，名稱是「浴室 A2主 試水」 */
+function bathsOf(checks, id) {
+  const r = checks && checks.rooms && checks.rooms[id]; if (!r) return [];
+  return r.list.flatMap(([room, x0, y0, x1, y1, tx = (x0 + x1) / 2, ty = (y0 + y1) / 2]) => checksFor(checks, { cat: 'bath', label: room, floor: r.floors[0] }).map(s => ({ room, stage: s.name, label: room + ' ' + s.name, floors: r.floors, box: [x0, y0, x1, y1], at: [tx, ty] })));
+}
+const BATHNAME = '浴室名稱';
+function tagBaths(doc, checks, id) {                          // 圖上寫「浴室」兩個字，才知道可以點
+  const r = checks && checks.rooms && checks.rooms[id]; if (!r) return doc;
+  const add = r.list.map(([n, x0, y0, x1, y1, tx = (x0 + x1) / 2, ty = (y0 + y1) / 2]) => { const t = { s: /浴室/.test(n) ? '浴室' : '廁所', x: tx - doc.ox, y: ty + 11 - doc.oy, h: 15, rot: 0, wf: 1, hx: .5, vy: .5, l: BATHNAME, col: 256 }; textBox(t); return t; });
+  return Object.assign({}, doc, { texts: [...doc.texts, ...add], layers: Object.assign({}, doc.layers, { [BATHNAME]: { color: 4, off: false, count: add.length } }) });
 }
 /* 各樓層進度。roster：每張圖認得的構件 {bldg, floors, cat, label, x, y, tol, kind}；groups：groupRecords 的結果，座標要在同一套。
    同一層的柱，結構圖和平面圖可能都有畫，只算一種圖，才不會多算。圖上對不到的紀錄也算進去，數字才會和缺失清單一樣 */
@@ -1419,7 +1432,7 @@ function sheetsOf(doc, fileName) {
 }
 
 const load = buf => flatten(parseDxf(decode(buf)));
-return { guessKind, norm, parseFloors, floorCell, floorOrd, parseBldg, parseRev, compileCats, parseLabel, parseLabelList, parseTitle, load, extents, subDoc, findFrames, guessDrawing, guessLayers, recognize, center, pick, lineDist, detailIndex, matchDetail, sameSpot, tradeOf, groupRecords, tally, checksFor, xlsx, bboxOf, UNITS, mul, mPt, mInv, mScale, autoAlign, wallsOf, roomAt, twoPoint, compareCols, colBoxes, splitInner, zoneAt, tagParking, PARKNO, INNER, packDoc, unpackDoc, joinPack, splitPack, sheetsOf, hash };
+return { guessKind, norm, parseFloors, floorCell, floorOrd, parseBldg, parseRev, compileCats, parseLabel, parseLabelList, parseTitle, load, extents, subDoc, findFrames, guessDrawing, guessLayers, recognize, center, pick, lineDist, detailIndex, matchDetail, sameSpot, tradeOf, groupRecords, tally, checksFor, bathsOf, tagBaths, xlsx, bboxOf, UNITS, mul, mPt, mInv, mScale, autoAlign, wallsOf, roomAt, twoPoint, compareCols, colBoxes, splitInner, zoneAt, tagParking, PARKNO, INNER, packDoc, unpackDoc, joinPack, splitPack, sheetsOf, hash };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 </script>
@@ -1470,7 +1483,7 @@ const CATS0 = () => [
 const S = { drawings: [], cats: CATS0(), records: [], photos: [], links: [], points: [], by: '', cur: null, sel: null, hidden: {}, over: {}, stage: {}, checks: null, clean: false, light: false, preset: null };
 const docs = new Map(), recogs = new Map(), idxs = new Map();
 const KINDS = { struct: '結構圖（樓板和它下面的梁）', arch: '平面圖（當層）', mep: '水電消防圖（當層）' }, kindOf = d => d.kind || Core.guessKind(d.name);
-const catName = id => id === 'point' ? '自訂點' : id === 'cab' ? '廚具浴櫃' : (S.cats.find(c => c.id === id) || {}).name || id;
+const catName = id => id === 'point' ? '自訂點' : id === 'cab' ? '廚具浴櫃' : id === 'bath' ? '浴室' : (S.cats.find(c => c.id === id) || {}).name || id;
 const drawing = id => S.drawings.find(d => d.id === id);
 /* 套圖的座標：每張平面圖可以有 align＝{to 基準圖, m 轉換}。紀錄存原圖座標，要比對時才換算到基準圖，
    所以在結構圖查的柱，建築圖上也會變色；重新對準也不用改舊紀錄 */
@@ -1503,7 +1516,7 @@ async function doc(d) {
     if (!f) throw new Error('找不到圖檔：' + d.name);
     const dc = f.pack ? Core.unpackDoc(f.pack) : Core.subDoc(Core.load(f.buf), d.region);
     // 地上層的室內牆以平面圖（輕隔間）為準，結構圖只留外牆；地下室和屋突的牆不動
-    return d.type === 'plan' && kindOf(d) === 'struct' && d.floors.length && d.floors.every(x => { const o = Core.floorOrd(x); return o > 0 && o < 100; }) ? Core.splitInner(dc, S.cats, 0, d.zones) : d.type === 'plan' && kindOf(d) !== 'struct' ? Core.tagParking(dc) : dc;
+    return d.type === 'plan' && kindOf(d) === 'struct' && d.floors.length && d.floors.every(x => { const o = Core.floorOrd(x); return o > 0 && o < 100; }) ? Core.splitInner(dc, S.cats, 0, d.zones) : d.type === 'plan' && kindOf(d) !== 'struct' ? Core.tagBaths(Core.tagParking(dc), S.checks, d.id) : dc;
   })();
   docs.set(d.fileId, p); p.catch(() => docs.delete(d.fileId));
   const using = new Set([V.d, ...V.over.map(o => o.d)].filter(Boolean).map(x => x.fileId));
@@ -1581,7 +1594,7 @@ function cells(dc) {                                          // 把線切成格
    用「圖別＋圖層名稱」記，所以在 3F 關掉尺寸，其他樓層也一起關；疊上來的圖另外記 */
 const GROUPS = [
   ['show', '實品屋家具（A2、A3、B 棟 3F）', /^實品屋/],
-  ['dim', '尺寸標註', /^DIM|^S-DIM|尺寸|標註/i], ['fur', '衛浴、廚具、傢俱', /TOILET|衛浴|廚具|家具|傢俱|FURN|SANIT|APPLIANCE|健身/i],
+  ['bath', '「浴室」兩個字', /^浴室名稱$/], ['dim', '尺寸標註', /^DIM|^S-DIM|尺寸|標註/i], ['fur', '衛浴、廚具、傢俱', /TOILET|衛浴|廚具|家具|傢俱|FURN|SANIT|APPLIANCE|健身/i],
   ['green', '植栽、欄杆、裝飾', /綠化|植栽|TREE|獨立樹|ROCK|欄杆|格柵|BALUST|線板|裝飾/i], ['rev', '修改雲線', /變更|修改|^REV/i],
   ['area', '步行距離、面積', /步行距離|面積|^AREA/i], ['paint', '樓梯、電梯、粉刷線', /^PAINT|粉刷|^FIN(ISH)?$/i], ['slab', '樓板編號', /^S-TAGS/i],
   ['size', '梁柱尺寸字', /^S-SIZE/i], ['note', '附註、表格', /NOTE|附註|S-NODE|RCFILL/i], ['park', '車格線、車格號', /PARK|車$|^CAR$|^車格/i], ['site', '地界', /地籍|^\d+-基地|現況|圍籬/i],
@@ -1666,7 +1679,19 @@ function render() {
 function overlay(c, world, s, k) {
   const css = getComputedStyle(document.documentElement), col = { pass: css.getPropertyValue('--ok'), fail: css.getPropertyValue('--no') }, acc = css.getPropertyValue('--acc');
   const shape = m => { c.beginPath(); if (m.poly) { m.poly.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); } else c.arc(m.ring.x, m.ring.y, m.ring.r, 0, 7); };
+  const rooms = new Map(); for (const m of V.members) if (m.room) { const k = m.planId + m.floor + m.room; if (!rooms.has(k)) rooms.set(k, []); rooms.get(k).push(m); }
+  for (const L of rooms.values()) {                           // 浴室一整間：有一段沒過是紅的，全部過了是綠的，做到一半寫過了幾段
+    const m = L[0], ok = L.filter(q => q.status === 'pass').length, no = L.some(q => q.status === 'fail'), on = L.includes(S.sel); if (!ok && !no && !on) continue;
+    world(); shape(m);
+    if (ok || no) { c.globalAlpha = no || ok === L.length ? .5 : .25; c.fillStyle = col[no ? 'fail' : 'pass']; c.fill(); c.globalAlpha = 1; c.strokeStyle = col[no ? 'fail' : 'pass']; c.lineWidth = 2 * k / s; c.stroke(); }
+    if (on) { c.strokeStyle = acc; c.lineWidth = 4 * k / s; c.stroke(); }
+    const b = Core.bboxOf(m.poly.flat()), z = Math.min(b[2] - b[0], b[3] - b[1]) * s; if (z < 13 * k || !(ok || no)) continue;
+    const big = 20 * m.u * s, far = big < 13 * k, p = far ? Core.center(m) : [m.tb[0], m.tb[1] - 11 * m.u];   // 放大時寫在「浴室」下面，縮小看不到字就寫在正中間
+    c.setTransform(1, 0, 0, 1, cv.width / 2 + (p[0] - V.cam.x) * s, cv.height / 2 - (p[1] - V.cam.y) * s); c.fillStyle = '#fff'; c.strokeStyle = '#0009'; c.lineWidth = 3 * k; c.font = `800 ${far ? Math.min(z * .5, 15 * k) : big}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const t = no ? '✗' : ok === L.length ? '✓' : `✓${ok}/${L.length}`; c.strokeText(t, 0, 0); c.fillText(t, 0, 0);
+  }
   for (const m of V.members) {
+    if (m.room) continue;
     const st = m.status, on = S.sel === m;
     if (!st && !on && m.poly) continue;
     world(); shape(m);
@@ -1883,6 +1908,11 @@ function rebuildMembers() {
       const m = { cat: 'cab', label: c.label, ax: (Math.min(...a) + Math.max(...a)) / 2, ay: (Math.min(...b) + Math.max(...b)) / 2, poly: P, ring: null, cab: c, planId: q.id, u: q.u, floor: q.floor };
       V.members.push(q.L ? mv(m, q.L) : m);
     }
+    for (const b of Core.bathsOf(S.checks, q.id)) {           // 浴室：每個階段一個，疊在同一塊上
+      if (!b.floors.includes(q.floor)) continue;
+      const [x0, y0, x1, y1] = b.box, m = { cat: 'bath', label: b.label, room: b.room, stage: b.stage, size: [x1 - x0, y1 - y0], ax: (x0 + x1) / 2, ay: (y0 + y1) / 2, poly: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => [x - q.dc.ox, y - q.dc.oy]), ring: null, tb: [b.at[0] - q.dc.ox, b.at[1] - q.dc.oy, b.at[0] - q.dc.ox, b.at[1] - q.dc.oy], planId: q.id, u: q.u, floor: q.floor };   // tb：圖上那兩個字的位置
+      V.members.push(q.L ? mv(m, q.L) : m);
+    }
   }
   const cols = V.members.filter(m => m.cat === 'col' && m.label).map(m => [Core.center(m), m.label]);   // 含借來的結構柱號，同編號的門窗才分得出是哪一樘
   for (const m of V.members) {
@@ -1917,15 +1947,16 @@ async function tap(px) {
   if (V.mode === 'point') return addPoint(w);
   if (V.mode === 'measure') return measureAt(w);
   if (V.mode !== 'plan') return;
-  const hits = Core.pick(V.members, w[0], w[1], 16 * dpr() / V.cam.s);
+  const hits = Core.pick(V.members, w[0], w[1], 16 * dpr() / V.cam.s).filter((h, i, all) => !h.room || h === stageOf(all.filter(q => q.room === h.room && q.planId === h.planId)));   // 一間浴室只列一次
   if (!hits.length) { closePanel(); return; }
   let m = hits[0];
   if (hits.length > 1) {
-    m = await ask({ title: '這裡有好幾個，要查哪一個？', buttons: [...hits.slice(0, 8).map(h => ({ t: `${h.floor}　${catName(h.cat)}　${h.label}${h.role ? '（' + h.role + '）' : ''}`, v: h })), { t: '取消', v: null }] });
+    m = await ask({ title: '這裡有好幾個，要查哪一個？', buttons: [...hits.slice(0, 8).map(h => ({ t: `${h.floor}　${h.room || catName(h.cat) + '　' + h.label}${h.role ? '（' + h.role + '）' : ''}`, v: h })), { t: '取消', v: null }] });
     if (!m) return;
   }
   select(m);
 }
+const stageOf = list => list.find(m => m.stage === S.stage.bath) || list[0];   // 常常是一次查好幾間的同一段，所以記住上次看的階段
 function closePanel() { $('#panel').hidden = true; delete $('#panel').dataset.lay; S.sel = null; redraw(true); }
 let armT;
 async function select(m, quiet) {
@@ -1937,7 +1968,7 @@ async function select(m, quiet) {
   const slot = el('div', null, el('div', { class: 'none' }, m.cat === 'point' ? '自訂查驗點沒有詳圖' : '找詳圖中…'));
   const ph = el('div');
   p.replaceChildren(
-    el('div', { class: 'ph' }, el('div', null, el('h2', null, m.label), el('small', null, [m.bldg, m.floor + (m.role ? ' ' + m.role : ''), m.zone && m.zone.name, catName(m.cat), m.near && m.near !== m.label && '近 ' + m.near].filter(Boolean).join('・'))),
+    el('div', { class: 'ph' }, el('div', null, el('h2', null, m.label), el('small', null, [m.bldg, m.floor + (m.role ? ' ' + m.role : ''), m.zone && m.zone.name, !m.room && catName(m.cat), m.near && m.near !== m.label && '近 ' + m.near].filter(Boolean).join('・'))),
       el('span', { class: 'tag ' + (st || '') }, st === 'pass' ? (m.group.hadFail ? '複查通過' : '通過') : st === 'fail' ? '未通過' : '未查驗'), el('button', { 'aria-label': '關閉', onclick: closePanel }, '✕')),
     st ? el('p', { class: 'who' }, el('b', null, last.by), `　${when(last.ts)} 查驗${m.group.items.length > 1 ? `（共 ${m.group.items.length} 次紀錄，往下滑看全部）` : ''}`) : '',
     st === 'fail' && m.group.note ? el('p', { class: 'who why' }, m.group.trade && el('span', { class: 'tag' }, m.group.trade), bare(m.group)) : '',
@@ -1952,6 +1983,7 @@ async function select(m, quiet) {
   p.hidden = false; $('.scroll', p).scrollTop = quiet ? top : 0;
   keepVisible(m); redraw(true); showPhotos(m, ph);
   if (m.cab) showCab(slot, m);
+  else if (m.room) slot.replaceChildren(el('dl', { class: 'facts' }, el('dt', null, '大小'), el('dd', null, m.size.join(' × ') + ' 公分')), el('small', { class: 'cabnote' }, '平面圖上牆面到牆面，還沒扣磁磚。每個階段分開記通過和拍照。'));
   else if (m.cat !== 'point') { const list = await findDetails(m.cat, m.label, m.floor, m.bldg); if (S.sel === m) { await showDetail(slot, m, list, 0); if (S.sel === m && !quiet) { keepVisible(m); redraw(true); } } }   // 詳圖出來後面板會變高，再確認一次沒擋到
 }
 function keepVisible(m) {                                     // 不要讓面板蓋住點到的構件
@@ -2062,10 +2094,13 @@ function showChecks(m) {
   if (!all.length) return '';
   const box = el('div', { class: 'checks' });
   const draw = () => {
-    const cur = all.find(s => s.name === S.stage[m.cat]) || all[0], off = !!S.stage.off, keep = () => { kv('stage', S.stage).catch(() => {}); draw(); };
+    const cur = all.find(s => s.name === (m.stage || S.stage[m.cat])) || all[0], off = !!S.stage.off, keep = () => { kv('stage', S.stage).catch(() => {}); draw(); };
     box.replaceChildren(el('div', { class: 'ckh' }, el('b', null, '檢查重點'), el('button', { class: 'txt', 'aria-expanded': String(!off), onclick: () => { S.stage.off = !off; keep(); } }, off ? '打開' : '收起')));
+    const go = n => { if (!m.room) { S.stage[m.cat] = n; return keep(); } S.stage.bath = n; kv('stage', S.stage).catch(() => {}); const q = V.members.find(q => q.room === m.room && q.planId === m.planId && q.floor === m.floor && q.stage === n), t = $('#panel .scroll').scrollTop; if (q && q !== m) select(q, true).then(() => { $('#panel .scroll').scrollTop = t; }); };
+    const mark = n => { const q = m.room && V.members.find(q => q.room === m.room && q.planId === m.planId && q.floor === m.floor && q.stage === n); return !q || !q.status ? '' : q.status === 'pass' ? '✓ ' : '✗ '; };
+    if (off && !m.room) return;
+    if (all.length > 1) box.append(el('div', { class: 'chips' }, all.map(s => { const n = s.items.filter(i => wrong.list.some(w => w.t === i.t)).length; return el('button', { type: 'button', class: s === cur ? 'on' : '', 'aria-pressed': String(s === cur), onclick: () => go(s.name) }, mark(s.name) + s.name + (n ? ` ✗${n}` : '')); })));
     if (off) return;
-    if (all.length > 1) box.append(el('div', { class: 'chips' }, all.map(s => { const n = s.items.filter(i => wrong.list.some(w => w.t === i.t)).length; return el('button', { type: 'button', class: s === cur ? 'on' : '', 'aria-pressed': String(s === cur), onclick: () => { S.stage[m.cat] = s.name; keep(); } }, s.name + (n ? ` ✗${n}` : '')); })));
     box.append(el('p', { class: 'ckn' }, wrong.list.length ? `點了 ${wrong.list.length} 項不對，按下面的「未通過」就會帶進去` : '哪一項不對就點它，再按「未通過」'), ...cur.items.map(i => {
       const on = wrong.list.some(w => w.t === i.t);
       return el('button', { type: 'button', class: 'ck' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { wrong.list = on ? wrong.list.filter(w => w.t !== i.t) : [...wrong.list, i]; draw(); } }, el('i', null, on ? '✗' : ''), el('span', null, i.t, i.src && el('small', null, el('b', null, '圖'), i.src)));
@@ -2075,7 +2110,7 @@ function showChecks(m) {
 }
 const bare = q => (q.trade ? q.note.split(`【${q.trade}】`).join('') : q.note).trim();   // 工種另外顯示時，備註就不重複寫
 async function askFail(m, note) {
-  const was = m.status === 'fail' ? m.group : null, first = m.cat === 'door' ? ['門窗', '泥作'] : m.cat === 'cab' ? (/浴/.test(m.label) ? ['浴櫃', '廚具'] : ['廚具', '浴櫃']) : [];
+  const was = m.status === 'fail' ? m.group : null, first = m.cat === 'door' ? ['門窗', '泥作'] : m.cat === 'bath' ? ['防水', '泥作', '水電'] : m.cat === 'cab' ? (/浴/.test(m.label) ? ['浴櫃', '廚具'] : ['廚具', '浴櫃']) : [];
   const picks = wrong.key === m.key ? wrong.list : [], said = [note, ...picks.map(i => i.bad)].filter(Boolean).join('、');
   let trade = picks.length ? picks[0].trade : was ? was.trade : '';
   const last = was ? was.last.note || '' : '', ta = el('textarea', { rows: 2, placeholder: '哪裡不對（可不填）', 'aria-label': '哪裡不對', value: said || (was && was.trade ? last.replace(`【${was.trade}】`, '') : last) });
@@ -2470,7 +2505,7 @@ let online = null, checking = true;                                            /
 async function loadChecks() {                                 // 檢查重點換了就自動抓，檔案很小，不用問，也不用重抓圖
   const c = online && online.checks, key = linkKey() || await kv('packKey');
   if (!c || !key || (S.checks && await kv('checksV') === c.v)) return;
-  try { const r = await fetch(c.file + '?v=' + c.v); if (!r.ok) throw new Error('網站回應 ' + r.status); S.checks = JSON.parse(new TextDecoder().decode(await unlock(new Uint8Array(await r.arrayBuffer()), key))); await kv('checks', S.checks); await kv('checksV', c.v); } catch (e) { console.warn('檢查重點讀不到', e); }
+  try { const r = await fetch(c.file + '?v=' + c.v); if (!r.ok) throw new Error('網站回應 ' + r.status); S.checks = JSON.parse(new TextDecoder().decode(await unlock(new Uint8Array(await r.arrayBuffer()), key))); await kv('checks', S.checks); await kv('checksV', c.v); rosterKey = ''; docs.clear(); if (S.cur && V.dc && V.mode === 'plan') { if (S.sel) rebuildMembers(); else await go(S.cur.bldg, S.cur.floor, S.cur.planId, true); } } catch (e) { console.warn('檢查重點讀不到', e); }
 }
 async function checkOnline() {
   if (!/^http/.test(location.protocol)) return;
@@ -2688,7 +2723,7 @@ async function tabData(body) {
       el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片、登入全部清掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'clean', 'over', 'preset', 'packV', 'cloudAt', 'sess', 'by', 'login'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
 }
 async function wipe(stores) { await tx(stores, 'readwrite', (...st) => { st.forEach(s => s.clear()); }); if (stores.includes('records')) { S.records = []; S.photos = []; S.points = []; if (V.dc && S.cur) rebuildMembers(); } }
-function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/26 11:31')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
+function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/26 14:35')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
 const theme = () => { document.documentElement.classList.toggle('light', S.light); V.snapCam = null; redraw(true); };
 
 /* ───────── 清單、圖層 ───────── */
@@ -2730,6 +2765,7 @@ async function loadRoster() {                                 // 每張平面圖
     const own = d.floors.length ? d.floors : [NOFLOOR], base = { bldg: d.bldg, planId: d.id };
     try { const r = await recog(d); for (const m of r.members) out.push({ ...base, kind: kindOf(d), floors: m.zone ? m.zone.floors : own, cat: m.cat, label: m.label, x: m.ax, y: m.ay, tol: 50 * r.u }); } catch (e) { console.warn(e); miss++; }
     for (const c of d.cabs || []) { const b = Core.bboxOf(c.poly.flat()); out.push({ ...base, floors: c.floors, cat: 'cab', label: c.label, x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, tol: 50 }); }
+    for (const b of Core.bathsOf(S.checks, d.id)) out.push({ ...base, floors: b.floors, cat: 'bath', label: b.label, x: (b.box[0] + b.box[2]) / 2, y: (b.box[1] + b.box[3]) / 2, tol: 50 });
   }
   roster = out; rosterKey = miss ? '' : key;
 }
@@ -2738,7 +2774,7 @@ async function floorsView() {
   try { await loadRoster(); } catch (e) { console.error(e); await busy(); alertBox('進度沒有算出來', e.message); return; }
   await busy();
   const pts = S.points.map(p => ({ bldg: p.bldg, planId: p.planId, floors: [p.floor], cat: 'point', label: p.label, x: p.x, y: p.y, tol: 50 }));
-  const rows = Core.tally([...roster, ...pts].map(proj), groupsOf()), cats = [...S.cats.map(c => c.id), 'cab', 'point'], ids = [...cats, ...new Set(rows.flatMap(r => Object.keys(r.cats)).filter(c => !cats.includes(c)))].filter(c => rows.some(r => r.cats[c]));
+  const rows = Core.tally([...roster, ...pts].map(proj), groupsOf()), cats = [...S.cats.map(c => c.id), 'bath', 'cab', 'point'], ids = [...cats, ...new Set(rows.flatMap(r => Object.keys(r.cats)).filter(c => !cats.includes(c)))].filter(c => rows.some(r => r.cats[c]));
   if (onlyCat && !ids.includes(onlyCat)) onlyCat = '';
   const sum = list => list.filter(Boolean).reduce((a, c) => ({ n: a.n + c.n, done: a.done + c.done, fail: a.fail + c.fail }), { n: 0, done: 0, fail: 0 });
   const of = r => sum(onlyCat ? [r.cats[onlyCat]] : Object.values(r.cats)), shown = rows.map(r => [r, of(r)]).filter(([, t]) => t.n), all = sum(shown.map(x => x[1]));
@@ -2748,6 +2784,7 @@ async function floorsView() {
   sheet('各樓層進度', closeSheet, el('div', { class: 'body' },
     el('div', { class: 'chips pick' }, ['', ...ids].map(c => el('button', { class: c === onlyCat ? 'on' : '', 'aria-pressed': String(c === onlyCat), onclick: () => { onlyCat = c; floorsView(); } }, c ? catName(c) : '全部'))),
     all.n ? el('div', { class: 'card' }, el('h3', null, `已查 ${all.done}／${all.n}（${pct(all)}）`), bar(all), el('p', null, all.fail ? el('button', { class: 'txt red', onclick: () => listView() }, `還有 ${all.fail} 筆未通過，看清單`) : '目前沒有未通過的項目')) : el('div', { class: 'none' }, '還沒有平面圖'),
+    onlyCat === 'bath' ? el('p', { class: 'hint' }, '每間浴室分成幾個階段查，每個階段各算一個。') : '',
     shown.map(([r, t]) => el('button', { class: 'item fl' + (S.cur && S.cur.bldg === r.bldg && S.cur.floor === r.floor ? ' cur' : ''), onclick: open(r) }, el('b', null, (r.bldg ? r.bldg + ' ' : '') + r.floor, roof(r.floor) && el('small', null, roof(r.floor).trim())),
       el('div', null, bar(t), onlyCat ? '' : el('small', null, ids.filter(c => r.cats[c]).map(c => `${catName(c)} ${r.cats[c].done}/${r.cats[c].n}`).join('　'))),
       el('span', { class: 'num' }, t.done === t.n && !t.fail ? el('em', { class: 'okk' }, '✓ 查完') : `${t.done}/${t.n}`, t.fail ? el('em', null, `未過 ${t.fail}`) : '')))));
@@ -2764,7 +2801,7 @@ async function spotMap(q, w, h) {                             // 缺失旁邊約
   const r = S.records.find(x => x.id === q.last.id), d = r && drawing(r.planId); if (!d) return null;
   const dc = await doc(d), k = Math.max(1, dpr() / 1.3), c = el('canvas', { width: Math.round(w * k), height: Math.round(h * k) }), x = c.getContext('2d', { alpha: false }), was = [S.light, S.clean, document.documentElement.className];
   S.light = S.clean = true; document.documentElement.classList.add('light');
-  try { const h = hiddenIn(dc, d); paint(x, dc, { x: r.x - dc.ox, y: r.y - dc.oy, s: c.height / ((r.tol || 50) * 20) }, c.width, c.height, l => h(l) && !(q.cat === 'cab' && groupOf(l) === 'fur')); } finally { [S.light, S.clean, document.documentElement.className] = was; }
+  try { const h = hiddenIn(dc, d); paint(x, dc, { x: r.x - dc.ox, y: r.y - dc.oy, s: c.height / ((r.tol || 50) * 20) }, c.width, c.height, l => h(l) && !(/cab|bath/.test(q.cat) && groupOf(l) === 'fur')); } finally { [S.light, S.clean, document.documentElement.className] = was; }
   x.setTransform(1, 0, 0, 1, c.width / 2, c.height / 2);
   for (const [col, lw] of [['#fff', 12], ['#d9262e', 6]]) { x.strokeStyle = col; x.lineWidth = lw * k; x.beginPath(); x.arc(0, 0, 40 * k, 0, 7); x.stroke(); }
   return c;
