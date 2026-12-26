@@ -34,8 +34,9 @@ textarea{resize:vertical;min-height:64px}
 #top{display:flex;gap:8px;align-items:center;padding:8px;background:var(--card);border-bottom:1px solid var(--line)}
 #floor{width:auto;max-width:46%;background:var(--acc);border-color:var(--acc);color:var(--accTx);font-weight:800;font-size:18px}
 #plan{flex:1 1 0;min-width:0}
-#prog{margin-left:auto;font-size:14px;color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
-#prog b{color:var(--no)}
+#prog{flex:none;margin-left:auto;padding:0 8px;font-size:14px;line-height:1.35;white-space:nowrap;font-variant-numeric:tabular-nums}
+#prog>*{display:block}#prog i{font-style:normal;font-size:12px;color:var(--mut)}
+#prog b{font-size:13px;color:var(--no)}:root:not(.light) #prog b,:root:not(.light) .fl em,:root:not(.light) button.red{color:#ff7a80}
 #stage{position:relative;flex:1;min-height:0;overflow:hidden;background:var(--cv)}
 #cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
 #banner{position:absolute;left:8px;right:8px;top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border-radius:12px;background:var(--card);border:1px solid var(--acc);box-shadow:0 4px 16px #0006;z-index:3}
@@ -153,6 +154,9 @@ td.y{color:var(--ok);font-weight:700}td.q{color:var(--acc);font-weight:700}td.x{
 .why .tag{margin-right:8px;color:var(--tx)}p.why{color:var(--tx)}.item small.why{color:var(--tx)}
 .pages{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:12px}.pages img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px}
 #ask:has(.chips) .btns{position:sticky;bottom:-18px;grid-template-columns:2fr 1fr;margin:14px -18px -18px;padding:12px 18px 18px;background:var(--card);border-top:1px solid var(--line)}
+.bar2{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--card2)}
+.fl>b{flex:0 0 46px;font-size:18px}.fl .num{flex:none;min-width:62px;text-align:right;font-variant-numeric:tabular-nums}.fl em{display:block;font-style:normal;font-size:14px;font-weight:700;color:var(--no)}.fl em.okk,:root:not(.light) .fl em.okk{color:var(--ok)}
+.fl.cur{border-color:var(--acc);border-width:2px}.fl small{margin-top:4px}.card .bar2{margin:8px 0}button.red{color:var(--no)}.tabs button{padding:0 9px}
 </style>
 </head>
 <body>
@@ -160,7 +164,7 @@ td.y{color:var(--ok);font-weight:700}td.q{color:var(--acc);font-weight:700}td.x{
   <header id="top">
     <select id="floor" aria-label="選樓層"></select>
     <select id="plan" aria-label="選平面圖" hidden></select>
-    <span id="prog" aria-live="polite"></span>
+    <button id="prog" class="ghost" title="看各樓層進度"></button>
     <button id="btnLayers" class="ghost">隱藏線條</button>
   </header>
   <main id="stage">
@@ -1177,6 +1181,27 @@ function matchDetail(index, cat, label, floor) {
 /* ───────── 查驗紀錄 ───────── */
 // 紀錄跟著「棟＋樓層＋編號＋位置」走，不綁圖檔，換新版圖後還對得上
 function sameSpot(a, b) { return a.bldg === b.bldg && a.floor === b.floor && a.cat === b.cat && a.label === b.label && Math.hypot(a.x - b.x, a.y - b.y) <= Math.max(a.tol || 0, b.tol || 0); }
+/* 各樓層進度。roster：每張圖認得的構件 {bldg, floors, cat, label, x, y, tol, kind}；groups：groupRecords 的結果，座標要在同一套。
+   同一層的柱，結構圖和平面圖可能都有畫，只算一種圖，才不會多算。圖上對不到的紀錄也算進去，數字才會和缺失清單一樣 */
+function tally(roster, groups) {
+  const has = new Map(), by = new Map(), rows = new Map(), K = (...a) => a.join('|');
+  const cell = (b, f, c) => { const k = K(b, f); if (!rows.has(k)) rows.set(k, { bldg: b, floor: f, cats: {} }); const o = rows.get(k).cats; return o[c] = o[c] || { n: 0, done: 0, fail: 0 }; };
+  for (const m of roster) if (m.kind) for (const f of m.floors) { const k = K(m.bldg, f, m.cat); if (!has.has(k)) has.set(k, new Set()); has.get(k).add(m.kind); }
+  for (const m of roster) for (const f of m.floors) {
+    const s = m.kind && has.get(K(m.bldg, f, m.cat));
+    if (s && (m.cat === 'col' ? ['struct', 'arch', 'mep'] : ['arch', 'struct', 'mep']).find(x => s.has(x)) !== m.kind) continue;
+    cell(m.bldg, f, m.cat).n++;
+    const k = K(m.bldg, f, m.cat, m.label); if (!by.has(k)) by.set(k, []); by.get(k).push({ m, used: false });
+  }
+  for (const g of groups) {
+    if (!g.status) continue;
+    let b = null;
+    for (const q of by.get(K(g.bldg, g.floor, g.cat, g.label)) || []) { const d = Math.hypot(q.m.x - g.x, q.m.y - g.y); if (!q.used && d <= Math.max(q.m.tol, g.tol) && (!b || d < b[0])) b = [d, q]; }
+    const c = cell(g.bldg, g.floor, g.cat); if (b) b[1].used = true; else c.n++;
+    c.done++; if (g.status === 'fail') c.fail++;
+  }
+  return [...rows.values()].sort((a, b) => a.bldg.localeCompare(b.bldg, 'en', { numeric: true }) || floorOrd(b.floor) - floorOrd(a.floor));   // 像看大樓一樣，高樓層在上面
+}
 // 哪個工種要改，寫在備註最前面【水電】：試算表、Excel、還沒更新的手機都直接看得到
 const tradeOf = s => (/^【([^】]{1,12})】/.exec(s || '') || [])[1] || '';
 function groupRecords(records) {
@@ -1382,7 +1407,7 @@ function sheetsOf(doc, fileName) {
 }
 
 const load = buf => flatten(parseDxf(decode(buf)));
-return { guessKind, norm, parseFloors, floorCell, floorOrd, parseBldg, parseRev, compileCats, parseLabel, parseLabelList, parseTitle, load, extents, subDoc, findFrames, guessDrawing, guessLayers, recognize, center, pick, lineDist, detailIndex, matchDetail, sameSpot, tradeOf, groupRecords, xlsx, bboxOf, UNITS, mul, mPt, mInv, mScale, autoAlign, wallsOf, roomAt, twoPoint, compareCols, colBoxes, splitInner, zoneAt, tagParking, PARKNO, INNER, packDoc, unpackDoc, joinPack, splitPack, sheetsOf, hash };
+return { guessKind, norm, parseFloors, floorCell, floorOrd, parseBldg, parseRev, compileCats, parseLabel, parseLabelList, parseTitle, load, extents, subDoc, findFrames, guessDrawing, guessLayers, recognize, center, pick, lineDist, detailIndex, matchDetail, sameSpot, tradeOf, groupRecords, tally, xlsx, bboxOf, UNITS, mul, mPt, mInv, mScale, autoAlign, wallsOf, roomAt, twoPoint, compareCols, colBoxes, splitInner, zoneAt, tagParking, PARKNO, INNER, packDoc, unpackDoc, joinPack, splitPack, sheetsOf, hash };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 </script>
@@ -1782,7 +1807,8 @@ function roles(p, floor) {
   const k = kindOf(p), up = stepFloor(floor, 1), down = stepFloor(floor, -1), R = (id, kind, f, t, why) => ({ id, kind, f, t, why });
   const list = k === 'struct' ? [R('arch0', 'arch', floor, '樓板上面那層', '這片樓板上的隔間和門窗'), R('arch-1', 'arch', down, '梁下面那層', '站在這些梁底下看到的隔間'), R('mep-1', 'mep', down, '梁下面那層的水電', '')]
     : [R('struct0', 'struct', floor, '腳下樓板', '柱、樓板開口、踩著的這片版'), R('struct1', 'struct', up, '頭頂的梁', '抬頭看到的梁和樓板'), k === 'arch' ? R('mep0', 'mep', floor, '水電消防', '') : R('arch0', 'arch', floor, '平面圖', '')];
-  return list.map(r => Object.assign(r, { d: r.f && plans().slice().sort(mainFirst(r.f)).find(d => d.id !== p.id && kindOf(d) === r.kind && d.bldg === p.bldg && floorsOf(d).includes(r.f)) }));
+  const pair = f => (a, b) => f === floor ? (b.floors.join() === p.floors.join()) - (a.floors.join() === p.floors.join()) : 0;   // 同一層優先配同一張的：14F 平面圖上的 C 棟（R1F）要配 14F 結構圖
+  return list.map(r => Object.assign(r, { d: r.f && plans().slice().sort((a, b) => pair(r.f)(a, b) || mainFirst(r.f)(a, b)).find(d => d.id !== p.id && kindOf(d) === r.kind && d.bldg === p.bldg && floorsOf(d).includes(r.f)) }));
 }
 async function link(q, p) {                                   // 確保兩張圖對準；圖換過新版就重對
   const T = relTo(q.id, p.id), stale = [q, p].some(d => d.align && drawing(d.align.to) && d.align.files !== d.fileId + drawing(d.align.to).fileId);
@@ -1862,8 +1888,8 @@ function rebuildMembers() {
   progress();
 }
 function progress() {
-  const n = V.members.length, a = V.members.filter(m => m.status).length, f = V.members.filter(m => m.status === 'fail').length;
-  $('#prog').replaceChildren(...(S.cur ? [`已查 ${a}/${n}`, ...(f ? [' ', el('b', null, `未過 ${f}`)] : [])] : []));
+  const own = V.members.filter(m => S.cur && m.floor === S.cur.floor), n = own.length, a = own.filter(m => m.status).length, f = own.filter(m => m.status === 'fail').length;   // 只算這一層，和各樓層進度的數字才會一樣（14F 的圖上有 C 棟的 R1F）
+  $('#prog').hidden = !S.cur; $('#prog').replaceChildren(el('span', null, `已查 ${a}/${n}`), f ? el('b', null, `未過 ${f} ›`) : el('i', null, '各層進度 ›'));
   const total = groupsOf().filter(q => q.status === 'fail').length, b = $('#failN');
   b.hidden = !total; b.textContent = total;
 }
@@ -2621,7 +2647,7 @@ async function tabData(body) {
       el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片、登入全部清掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'clean', 'over', 'preset', 'packV', 'cloudAt', 'sess', 'by', 'login'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
 }
 async function wipe(stores) { await tx(stores, 'readwrite', (...st) => { st.forEach(s => s.clear()); }); if (stores.includes('records')) { S.records = []; S.photos = []; S.points = []; if (V.dc && S.cur) rebuildMembers(); } }
-function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/26 08:58')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
+function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/26 09:23')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
 const theme = () => { document.documentElement.classList.toggle('light', S.light); V.snapCam = null; redraw(true); };
 
 /* ───────── 清單、圖層 ───────── */
@@ -2631,7 +2657,7 @@ function listView(kind = 'fail') {
   const every = all.filter(K[kind][1]), body = el('div', { class: 'body' }), cnt = new Map(); every.forEach(q => cnt.set(q.trade, (cnt.get(q.trade) || 0) + 1));
   if (kind === 'all' || !cnt.has(onlyTrade)) onlyTrade = null;
   const list = every.filter(q => onlyTrade == null || q.trade === onlyTrade);
-  sheet('缺失清單', closeSheet, el('div', { class: 'tabs' }, Object.entries(K).map(([k, [t, f]]) => el('button', { class: k === kind ? 'on' : '', onclick: () => listView(k) }, `${t}（${all.filter(f).length}）`))), body);
+  sheet('缺失清單', closeSheet, el('div', { class: 'tabs' }, Object.entries(K).map(([k, [t, f]]) => el('button', { class: k === kind ? 'on' : '', onclick: () => listView(k) }, `${t} ${all.filter(f).length}`)), el('button', { onclick: floorsView }, '各樓層進度')), body);
   if (!list.length) body.append(el('div', { class: 'none' }, kind === 'fail' ? '目前沒有未通過的項目' : '還沒有紀錄'));
   if (kind !== 'all' && [...cnt.keys()].some(Boolean)) body.append(el('div', { class: 'chips pick' }, [[null, '全部', every.length], ...[...cnt].filter(c => c[0]).sort((a, b) => b[1] - a[1]).map(([t, n]) => [t, t, n]), ...(cnt.has('') ? [['', '沒選工種', cnt.get('')]] : [])].map(([v, t, n]) => el('button', { class: v === onlyTrade ? 'on' : '', 'aria-pressed': String(v === onlyTrade), onclick: () => { onlyTrade = v; listView(kind); } }, `${t} ${n}`))));
   const send = kind === 'fail' && list.length ? el('button', { class: 'pri big send', onclick: () => shareView(list.filter((q, i) => !rows.children[i].hidden)) }) : '', say = () => { if (send) { const n = [...rows.children].filter(r => !r.hidden).length; send.textContent = `做成圖片，分享${onlyTrade ? '給' + onlyTrade : ''}（${n} 筆）`; send.disabled = !n; } };
@@ -2651,6 +2677,41 @@ function listView(kind = 'fail') {
   }
   say();
 }
+
+/* ───────── 各樓層進度 ───────── */
+let roster = [], rosterKey = '', onlyCat = '';                // onlyCat：只看哪一類，''＝全部
+async function loadRoster() {                                 // 每張平面圖認一次，記在記憶體；圖或構件設定換了才重算
+  const ps = plans(), key = ps.map(d => [d.id, d.fileId, d.unit, d.bldg, d.floors, kindOf(d), JSON.stringify(d.zones || 0)].join()).join('/') + catKey();
+  if (key === rosterKey) return;
+  const out = []; let miss = 0;
+  for (const [i, d] of ps.entries()) {
+    await busy(`數各樓層有多少東西…（${i + 1}／${ps.length}）`);
+    const own = d.floors.length ? d.floors : [NOFLOOR], base = { bldg: d.bldg, planId: d.id };
+    try { const r = await recog(d); for (const m of r.members) out.push({ ...base, kind: kindOf(d), floors: m.zone ? m.zone.floors : own, cat: m.cat, label: m.label, x: m.ax, y: m.ay, tol: 50 * r.u }); } catch (e) { console.warn(e); miss++; }
+    for (const c of d.cabs || []) { const b = Core.bboxOf(c.poly.flat()); out.push({ ...base, floors: c.floors, cat: 'cab', label: c.label, x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, tol: 50 }); }
+  }
+  roster = out; rosterKey = miss ? '' : key;
+}
+async function floorsView() {
+  closeSheet();
+  try { await loadRoster(); } catch (e) { console.error(e); await busy(); alertBox('進度沒有算出來', e.message); return; }
+  await busy();
+  const pts = S.points.map(p => ({ bldg: p.bldg, planId: p.planId, floors: [p.floor], cat: 'point', label: p.label, x: p.x, y: p.y, tol: 50 }));
+  const rows = Core.tally([...roster, ...pts].map(proj), groupsOf()), cats = [...S.cats.map(c => c.id), 'cab', 'point'], ids = [...cats, ...new Set(rows.flatMap(r => Object.keys(r.cats)).filter(c => !cats.includes(c)))].filter(c => rows.some(r => r.cats[c]));
+  if (onlyCat && !ids.includes(onlyCat)) onlyCat = '';
+  const sum = list => list.filter(Boolean).reduce((a, c) => ({ n: a.n + c.n, done: a.done + c.done, fail: a.fail + c.fail }), { n: 0, done: 0, fail: 0 });
+  const of = r => sum(onlyCat ? [r.cats[onlyCat]] : Object.values(r.cats)), shown = rows.map(r => [r, of(r)]).filter(([, t]) => t.n), all = sum(shown.map(x => x[1]));
+  const bar = t => el('span', { class: 'bar2' }, el('i', { style: `width:${(t.done - t.fail) / t.n * 100}%;background:var(--ok)` }), el('i', { style: `width:${t.fail / t.n * 100}%;background:var(--no)` }));
+  const pct = t => { const p = Math.floor(t.done / t.n * 100); return t.done && !p ? '不到 1%' : p + '%'; };
+  const open = r => async () => { closeSheet(); const want = onlyCat === 'beam' || (!onlyCat && Object.keys(r.cats).every(c => c === 'beam' || c === 'col')) ? 'struct' : 'arch', ps = plans().filter(d => d.bldg === r.bldg && floorsOf(d).includes(r.floor)).sort(mainFirst(r.floor)), d = ps.find(p => kindOf(p) === want) || ps[0]; if (!d) { alertBox('這一層的平面圖不在了', '紀錄還在，重新匯入平面圖就能在圖上看到。'); return; } await go(r.bldg, r.floor, d.id); };
+  sheet('各樓層進度', closeSheet, el('div', { class: 'body' },
+    el('div', { class: 'chips pick' }, ['', ...ids].map(c => el('button', { class: c === onlyCat ? 'on' : '', 'aria-pressed': String(c === onlyCat), onclick: () => { onlyCat = c; floorsView(); } }, c ? catName(c) : '全部'))),
+    all.n ? el('div', { class: 'card' }, el('h3', null, `已查 ${all.done}／${all.n}（${pct(all)}）`), bar(all), el('p', null, all.fail ? el('button', { class: 'txt red', onclick: () => listView() }, `還有 ${all.fail} 筆未通過，看清單`) : '目前沒有未通過的項目')) : el('div', { class: 'none' }, '還沒有平面圖'),
+    shown.map(([r, t]) => el('button', { class: 'item fl' + (S.cur && S.cur.bldg === r.bldg && S.cur.floor === r.floor ? ' cur' : ''), onclick: open(r) }, el('b', null, (r.bldg ? r.bldg + ' ' : '') + r.floor),
+      el('div', null, bar(t), onlyCat ? '' : el('small', null, ids.filter(c => r.cats[c]).map(c => `${catName(c)} ${r.cats[c].done}/${r.cats[c].n}`).join('　'))),
+      el('span', { class: 'num' }, t.done === t.n && !t.fail ? el('em', { class: 'okk' }, '✓ 查完') : `${t.done}/${t.n}`, t.fail ? el('em', null, `未過 ${t.fail}`) : '')))));
+}
+$('#prog').onclick = () => { endMeasure(); floorsView(); };
 
 /* ───────── 分享給廠商 ─────────
    每筆缺失做成一格：位置小圖（紅圈）＋照片＋文字，直接畫在圖片裡，對方不用裝工具、不用登入。
