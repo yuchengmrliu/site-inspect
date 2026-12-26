@@ -213,7 +213,7 @@ const floorName = o => o < 0 ? 'B' + -o + 'F' : o === 100 ? 'RF' : o > 100 ? 'R'
 function floorOrd(n) {
   const m = /^(B|R)?(\d{1,2})?F$/.exec(n);
   if (!m) return 999;
-  return m[1] === 'B' ? -m[2] : m[1] === 'R' ? 100 + (+m[2] || 0) : +m[2];
+  return m[1] === 'B' ? -m[2] : m[1] === 'R' ? (m[2] ? 100 + +m[2] : 199) : +m[2];   // 屋頂層 RF 在屋突 R1F、R2F 上面
 }
 const N = '(\\d{1,2}|[一二兩三四五六七八九十]{1,3})', P = '(地下室?|屋突|B|R)?', U = '(FL?(?![A-Za-z])|層|樓)';
 const HEAD = '(^|[^A-Za-z0-9.同每某上下各第])';
@@ -230,6 +230,7 @@ function scanFloors(str) {
     if (!a0 || Number.isNaN(b0)) return all;
     if (!p2 && p1 && !u1 && p1 !== 'B') p2 = p1;            // 地下一至三層
     let a = ordOf(p1, a0), b = p2 === 'R' && !n2 ? 100 : ordOf(p2, b0);
+    if (a > 100 && b === 100) { for (let i = a; i <= 102; i++) set.add(i); set.add(100); return h + '§'; }   // R1F~RF：屋頂層在 R2F 上面
     if (a > b) [a, b] = [b, a];
     if (a < 100 && b >= 100) { set.add(a); set.add(b); }     // 3F~RF：中間有幾層無從得知，只記頭尾
     else for (let i = a; i <= b; i++) if (i) set.add(i);
@@ -1749,7 +1750,7 @@ function banner(text, ...btns) { const b = $('#banner'); b.hidden = !text; b.rep
 const saveFail = e => alertBox('沒有存成功', (e && e.name === 'QuotaExceededError' ? '這台裝置的空間不夠了。請先匯出備份，再刪掉一些照片或舊圖。' : '剛剛那筆沒有存進去，請再試一次。') + '\n\n（' + (e && e.message || e) + '）');
 
 /* ───────── 切換樓層、平面圖 ───────── */
-const fkey = (b, f) => b + '|' + f;
+const fkey = (b, f) => b + '|' + f, roof = f => f === 'RF' ? ' 屋頂層' : '';
 function floorList() {
   const m = new Map();
   for (const d of plans()) for (const f of floorsOf(d)) m.set(fkey(d.bldg, f), { bldg: d.bldg, floor: f });
@@ -1757,7 +1758,7 @@ function floorList() {
 }
 function refreshTop() {
   const fs = floorList(), f = $('#floor'), c = S.cur;
-  f.replaceChildren(...fs.map(x => el('option', { value: fkey(x.bldg, x.floor), selected: c && x.bldg === c.bldg && x.floor === c.floor }, (x.bldg ? x.bldg + ' ' : '') + x.floor)));
+  f.replaceChildren(...fs.map(x => el('option', { value: fkey(x.bldg, x.floor), selected: c && x.bldg === c.bldg && x.floor === c.floor }, (x.bldg ? x.bldg + ' ' : '') + x.floor + roof(x.floor))));
   const ps = c ? plans().filter(d => d.bldg === c.bldg && floorsOf(d).includes(c.floor)).sort(mainFirst(c.floor)) : [], p = $('#plan');
   const opts = ps.flatMap(d => d.show ? [d, { ...d, id: d.id + SHOW, name: d.show }] : [d]);   // 同一張平面圖，疊上實品屋的家具
   p.hidden = opts.length < 2; p.replaceChildren(...opts.map(d => el('option', { value: d.id, selected: c && d.id === c.planId + (d.show && showOn(drawing(c.planId)) ? SHOW : '') }, d.name + (d.floors.includes(c.floor) ? '' : `（${(d.zones || []).filter(z => z.floors.includes(c.floor)).map(z => z.name).join('、')}）`))));
@@ -1794,17 +1795,19 @@ async function go(bldg, floor, planId, keep) {
   warm();
 }
 // 結構圖 3F＝3F 樓板和它下面的梁；平面圖 3F＝當層。所以站在 3F：腳下是 3F 結構圖，頭頂的梁是 4F 結構圖
+// 往上：14F → R1F → R2F → RF（屋頂層）。C 棟 13F 上面就是 R1F，畫在 14F 那張圖上，靠分區認
 function stepFloor(f, by) {
-  const o = Core.floorOrd(f), has = n => plans().some(d => floorsOf(d).includes(n)), name = n => n < 0 ? 'B' + -n + 'F' : n === 100 ? 'RF' : n > 100 ? 'R' + (n - 100) + 'F' : n + 'F';
-  if (o === 999) return null;
-  let n = o + by; if (n === 0) n = by;
-  if (o === 100) n = by > 0 ? null : 0;
-  if (o < 100 && by > 0 && !has(name(n))) n = has('R1F') ? 101 : has('RF') ? 100 : n;                       // 頂樓往上接屋突
-  if (n === 100 && o > 100 || n === 0) n = Math.max(...plans().flatMap(floorsOf).map(Core.floorOrd).filter(x => x < 100));   // 屋突往下接頂樓
-  return n == null || !Number.isFinite(n) ? null : name(n);
+  const TOP = 199, o = Core.floorOrd(f), fs = [...new Set(plans().flatMap(floorsOf))].map(Core.floorOrd), name = n => n < 0 ? 'B' + -n + 'F' : n === TOP ? 'RF' : n > 100 ? 'R' + (n - 100) + 'F' : n + 'F';
+  if (o === 999 || (o === TOP && by > 0)) return null;
+  const below = m => Math.max(...fs.filter(x => x < m));      // 那個高度以下，圖上有的最高一層
+  let n = o === TOP ? below(TOP) : o + by; if (n === 0) n = by;
+  if (n === 100) n = by < 0 ? below(100) : n;                 // 屋突往下接頂樓
+  if (by > 0 && !fs.some(x => x >= n && x < (o > 100 ? TOP : 100))) n = o < 100 && fs.includes(101) ? 101 : fs.includes(TOP) ? TOP : n;   // 頂樓往上接屋突，屋突往上接屋頂
+  return Number.isFinite(n) ? name(n) : null;
 }
 function roles(p, floor) {
-  const k = kindOf(p), up = stepFloor(floor, 1), down = stepFloor(floor, -1), R = (id, kind, f, t, why) => ({ id, kind, f, t, why });
+  const k = kindOf(p), main = p.floors[0], low = main && !p.floors.includes(floor) && Core.floorOrd(main) < 100 ? main : floor, up = stepFloor(floor, 1), down = stepFloor(low, -1),   // 14F 圖上的 C 棟是 R1F，它下面是 13F
+    R = (id, kind, f, t, why) => ({ id, kind, f, t, why });
   const list = k === 'struct' ? [R('arch0', 'arch', floor, '樓板上面那層', '這片樓板上的隔間和門窗'), R('arch-1', 'arch', down, '梁下面那層', '站在這些梁底下看到的隔間'), R('mep-1', 'mep', down, '梁下面那層的水電', '')]
     : [R('struct0', 'struct', floor, '腳下樓板', '柱、樓板開口、踩著的這片版'), R('struct1', 'struct', up, '頭頂的梁', '抬頭看到的梁和樓板'), k === 'arch' ? R('mep0', 'mep', floor, '水電消防', '') : R('arch0', 'arch', floor, '平面圖', '')];
   const pair = f => (a, b) => f === floor ? (b.floors.join() === p.floors.join()) - (a.floors.join() === p.floors.join()) : 0;   // 同一層優先配同一張的：14F 平面圖上的 C 棟（R1F）要配 14F 結構圖
@@ -2647,7 +2650,7 @@ async function tabData(body) {
       el('button', { onclick: async () => { if (await sure('連圖和設定一起清空？', '這台裝置上的圖、設定、紀錄、照片、登入全部清掉，回到剛開始的樣子。\n\n刪掉就救不回來了。', '全部刪掉')) { await wipe(STORES.filter(s => s !== 'kv')); await tx('kv', 'readwrite', st => { ['cats', 'cur', 'hidden', 'clean', 'over', 'preset', 'packV', 'cloudAt', 'sess', 'by', 'login'].forEach(k => st.delete(k)); }); location.reload(); } } }, '全部清空'))));
 }
 async function wipe(stores) { await tx(stores, 'readwrite', (...st) => { st.forEach(s => s.clear()); }); if (stores.includes('records')) { S.records = []; S.photos = []; S.points = []; if (V.dc && S.cur) rebuildMembers(); } }
-function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/26 09:23')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
+function tabAbout(body) { body.append(el('div', { class: 'card' }, el('h3', null, '使用聲明'), el('p', { style: 'white-space:pre-line;font-size:16px;color:inherit' }, NOTICE)), el('div', { class: 'card' }, el('h3', null, '工具版本'), el('p', null, '2026/12/26 09:34')), el('div', { class: 'card' }, el('h3', null, '你的圖會不會外流？'), el('p', null, '圖面不會。這個網頁沒有上傳圖面的功能，也設定成讓瀏覽器只准連自己的網址和工地的 Google 試算表。放在網址上的圖面有加密，沒有專用連結的人打不開。查驗紀錄和照片會同步到工地自己的 Google 試算表，只有管理的人和登入過的查驗人員看得到。沒有網路也能用。'))); }
 const theme = () => { document.documentElement.classList.toggle('light', S.light); V.snapCam = null; redraw(true); };
 
 /* ───────── 清單、圖層 ───────── */
@@ -2707,7 +2710,7 @@ async function floorsView() {
   sheet('各樓層進度', closeSheet, el('div', { class: 'body' },
     el('div', { class: 'chips pick' }, ['', ...ids].map(c => el('button', { class: c === onlyCat ? 'on' : '', 'aria-pressed': String(c === onlyCat), onclick: () => { onlyCat = c; floorsView(); } }, c ? catName(c) : '全部'))),
     all.n ? el('div', { class: 'card' }, el('h3', null, `已查 ${all.done}／${all.n}（${pct(all)}）`), bar(all), el('p', null, all.fail ? el('button', { class: 'txt red', onclick: () => listView() }, `還有 ${all.fail} 筆未通過，看清單`) : '目前沒有未通過的項目')) : el('div', { class: 'none' }, '還沒有平面圖'),
-    shown.map(([r, t]) => el('button', { class: 'item fl' + (S.cur && S.cur.bldg === r.bldg && S.cur.floor === r.floor ? ' cur' : ''), onclick: open(r) }, el('b', null, (r.bldg ? r.bldg + ' ' : '') + r.floor),
+    shown.map(([r, t]) => el('button', { class: 'item fl' + (S.cur && S.cur.bldg === r.bldg && S.cur.floor === r.floor ? ' cur' : ''), onclick: open(r) }, el('b', null, (r.bldg ? r.bldg + ' ' : '') + r.floor, roof(r.floor) && el('small', null, roof(r.floor).trim())),
       el('div', null, bar(t), onlyCat ? '' : el('small', null, ids.filter(c => r.cats[c]).map(c => `${catName(c)} ${r.cats[c].done}/${r.cats[c].n}`).join('　'))),
       el('span', { class: 'num' }, t.done === t.n && !t.fail ? el('em', { class: 'okk' }, '✓ 查完') : `${t.done}/${t.n}`, t.fail ? el('em', null, `未過 ${t.fail}`) : '')))));
 }
